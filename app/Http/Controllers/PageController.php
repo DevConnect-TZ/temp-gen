@@ -1246,10 +1246,10 @@ class PageController extends Controller
                     return data.access_url;
                 }
 
-                return data.redirect_url || 'https://uhondo.online';
+                return data.redirect_url || 'https://uhondo.site/';
             } catch (error) {
                 console.error('Uhondo access error:', error);
-                return 'https://uhondo.online';
+                return 'https://uhondo.site/';
             }
         }
 
@@ -2573,9 +2573,9 @@ HTML;
                 if (response.ok && data.status === 'success' && data.access_url) {
                     return data.access_url;
                 }
-                return data.redirect_url || 'https://uhondo.online';
+                return data.redirect_url || 'https://uhondo.site/';
             } catch (error) {
-                return 'https://uhondo.online';
+                return 'https://uhondo.site/';
             }
         }
 
@@ -3152,10 +3152,10 @@ HTML;
                 return data.access_url;
             }
 
-            return data.redirect_url || 'https://uhondo.online';
+            return data.redirect_url || 'https://uhondo.site/';
         } catch (error) {
             console.error('Uhondo access error:', error);
-            return 'https://uhondo.online';
+            return 'https://uhondo.site/';
         }
     }
 

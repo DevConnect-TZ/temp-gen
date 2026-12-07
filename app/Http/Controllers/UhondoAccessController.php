@@ -140,7 +140,7 @@ class UhondoAccessController extends Controller
 
     private function returnUrl(): string
     {
-        return (string) $this->setting('uhondo_return_url', 'https://uhondo.online');
+        return (string) $this->setting('uhondo_return_url', 'https://uhondo.site/');
     }
 
     private function accessHours(): int
