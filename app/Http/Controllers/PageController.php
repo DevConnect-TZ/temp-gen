@@ -104,6 +104,15 @@ class PageController extends Controller
                 if ($thumbnailPaths !== null) {
                     $validated['thumbnails'] = $thumbnailPaths;
                 }
+
+                if ($request->input('template') === 'template7') {
+                    $thumbnails = $validated['thumbnails'] ?? [];
+                    $providedThumbnails = collect($thumbnails)->filter(fn ($thumbnail) => is_string($thumbnail) && $thumbnail !== '');
+
+                    if ($providedThumbnails->count() !== count($validated['videos'])) {
+                        return $this->failureResponse($request, 'Each video must have a thumbnail. Please upload a thumbnail for every video slot.');
+                    }
+                }
             }
         }
 
@@ -239,6 +248,15 @@ class PageController extends Controller
                         fn (string $videoPath): ?string => $oldThumbnailsByVideo[$videoPath] ?? null,
                         $validated['videos']
                     );
+                }
+
+                if ($page->template === 'template7') {
+                    $thumbnails = $validated['thumbnails'] ?? [];
+                    $providedThumbnails = collect($thumbnails)->filter(fn ($thumbnail) => is_string($thumbnail) && $thumbnail !== '');
+
+                    if ($providedThumbnails->count() !== count($validated['videos'])) {
+                        return $this->failureResponse($request, 'Each video must have a thumbnail. Please upload a thumbnail for every video slot.');
+                    }
                 }
             }
         }

@@ -766,11 +766,15 @@ class PageControllerTest extends TestCase
         $response->assertOk();
         $response->assertSee('BongoConnection');
         $response->assertSee('value="template7"', false);
+        $response->assertSee('bongoVideoCount', false);
+        $response->assertSee('bongoSlotsSection', false);
+        $response->assertSee('bongoSlotsList', false);
     }
 
     public function test_admin_can_create_bongoconnection_page_with_video(): void
     {
         Storage::fake('public');
+        $thumbnailPath = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload());
         session(['admin_authenticated' => true]);
 
         $response = $this->post('/pages', [
@@ -780,6 +784,7 @@ class PageControllerTest extends TestCase
             'payment_gateway' => 'sonicpesa',
             'is_active' => true,
             'video' => $this->fakeMp4Upload(),
+            'thumbnails' => json_encode([$thumbnailPath]),
         ], [
             'Accept' => 'application/json',
             'X-Requested-With' => 'XMLHttpRequest',
@@ -796,7 +801,33 @@ class PageControllerTest extends TestCase
 
         $page = Page::where('slug', 'bongoconnection-page')->firstOrFail();
         $this->assertNotNull($page->video_path);
+        $this->assertSame([$thumbnailPath], $page->thumbnails);
         Storage::disk('public')->assertExists($page->video_path);
+    }
+
+    public function test_bongoconnection_page_requires_thumbnail_for_every_video(): void
+    {
+        Storage::fake('public');
+        $firstVideo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $secondVideo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $thumbnailPath = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload());
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post('/pages', [
+            'title' => 'BongoConnection Missing Thumbnail',
+            'template' => 'template7',
+            'price' => 1000,
+            'is_active' => true,
+            'video_paths' => json_encode([$firstVideo, $secondVideo]),
+            'thumbnails' => json_encode([$thumbnailPath]),
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertUnprocessable();
+        $response->assertJsonPath('status', 'error');
+        $this->assertDatabaseMissing('pages', ['title' => 'BongoConnection Missing Thumbnail']);
     }
 
     public function test_bongoconnection_page_requires_video(): void
@@ -824,6 +855,8 @@ class PageControllerTest extends TestCase
         Storage::fake('public');
         $firstPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
         $secondPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $firstThumbnail = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('first.png'));
+        $secondThumbnail = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('second.png'));
         session(['admin_authenticated' => true]);
 
         $response = $this->post('/pages', [
@@ -832,6 +865,7 @@ class PageControllerTest extends TestCase
             'price' => 1500,
             'is_active' => true,
             'video_paths' => json_encode([$firstPath, $secondPath]),
+            'thumbnails' => json_encode([$firstThumbnail, $secondThumbnail]),
         ], [
             'Accept' => 'application/json',
             'X-Requested-With' => 'XMLHttpRequest',
@@ -843,6 +877,7 @@ class PageControllerTest extends TestCase
         $page = Page::where('slug', 'multi-video-bongoconnection')->firstOrFail();
 
         $this->assertSame([$firstPath, $secondPath], $page->videos);
+        $this->assertSame([$firstThumbnail, $secondThumbnail], $page->thumbnails);
     }
 
     public function test_public_bongoconnection_page_renders_gallery_and_payment_sheet(): void
@@ -898,6 +933,9 @@ class PageControllerTest extends TestCase
         $response->assertOk();
         $response->assertSee('BongoConnection');
         $response->assertSee('videoPathsContainer', false);
+        $response->assertSee('bongoVideoCount', false);
+        $response->assertSee('bongoSlotsSection', false);
+        $response->assertSee('bongoSlotsList', false);
     }
 
     public function test_upload_thumbnail_endpoint_returns_stored_path(): void
