@@ -38,17 +38,18 @@ class PageController extends Controller
         // Validate based on template type
         $rules = [
             'title' => 'required|string|max:255',
-            'template' => 'required|in:template1,template2,template3,template4,template5,template6,custom',
+            'template' => 'required|in:template1,template2,template3,template4,template5,template6,template7,custom',
             'account_name' => 'nullable|required_if:template,template5|string|max:255',
             'price' => 'nullable|numeric|min:0',
             'payment_gateway' => 'nullable|string|in:sonicpesa,snippe,fastlipa,mobilipa,pesalink',
             'pesalink_account_id' => 'nullable|required_if:payment_gateway,pesalink|exists:pesa_link_accounts,id',
             'payment_delay' => 'nullable|integer|min:0',
         ];
-        if (in_array($request->input('template'), ['custom', 'template5', 'template6'], true)) {
+        if (in_array($request->input('template'), ['custom', 'template5', 'template6', 'template7'], true)) {
             $rules['video'] = 'nullable|file|mimes:mp4,webm,ogv|max:512000'; // 500MB
             $rules['video_path'] = ['required_without_all:video,video_paths', 'nullable', 'string', 'regex:/^videos\/[a-zA-Z0-9_.-]+\.(mp4|webm|ogv)$/'];
             $rules['video_paths'] = ['nullable', 'string', 'json'];
+            $rules['thumbnails'] = ['nullable', 'string', 'json'];
         }
 
         $validated = $request->validate($rules);
@@ -67,7 +68,7 @@ class PageController extends Controller
         $validated['is_active'] = $request->has('is_active');
 
         // Handle video for custom/tiktok/reel templates (immediate upload or fallback direct file)
-        if (in_array($request->input('template'), ['custom', 'template5', 'template6'], true)) {
+        if (in_array($request->input('template'), ['custom', 'template5', 'template6', 'template7'], true)) {
             // Reel pages support multiple videos via a JSON list of stored paths
             $videoPaths = json_decode((string) $request->input('video_paths', ''), true);
 
@@ -92,6 +93,18 @@ class PageController extends Controller
                     $validated['videos'] = [$videoPath];
                 }
             }
+
+            if (! empty($validated['videos'])) {
+                $thumbnailPaths = $this->resolveThumbnailPaths($request, count($validated['videos']));
+
+                if ($thumbnailPaths === false) {
+                    return $this->failureResponse($request, 'One of the uploaded thumbnails could not be found. Please upload it again.');
+                }
+
+                if ($thumbnailPaths !== null) {
+                    $validated['thumbnails'] = $thumbnailPaths;
+                }
+            }
         }
 
         $page = Page::create($validated);
@@ -108,6 +121,12 @@ class PageController extends Controller
         foreach (collect($page->videos ?? [])->push($page->video_path)->filter()->unique() as $videoPath) {
             if (Storage::disk('public')->exists($videoPath)) {
                 Storage::disk('public')->delete($videoPath);
+            }
+        }
+
+        foreach (collect($page->thumbnails ?? [])->filter()->unique() as $thumbnailPath) {
+            if (Storage::disk('public')->exists($thumbnailPath)) {
+                Storage::disk('public')->delete($thumbnailPath);
             }
         }
 
@@ -151,17 +170,18 @@ class PageController extends Controller
         ];
 
         // Only validate video if custom/tiktok/reel template
-        if (in_array($page->template, ['custom', 'template5', 'template6'], true)) {
+        if (in_array($page->template, ['custom', 'template5', 'template6', 'template7'], true)) {
             $rules['video'] = 'nullable|file|mimes:mp4,webm,ogv|max:512000'; // 500MB
             $rules['video_path'] = ['nullable', 'string', 'regex:/^videos\/[a-zA-Z0-9_.-]+\.(mp4|webm|ogv)$/'];
             $rules['video_paths'] = ['nullable', 'string', 'json'];
+            $rules['thumbnails'] = ['nullable', 'string', 'json'];
         }
 
         $validated = $request->validate($rules);
         $validated['is_active'] = $request->has('is_active');
 
         // Handle video replacement for custom/tiktok/reel templates (immediate upload or fallback direct file)
-        if (in_array($page->template, ['custom', 'template5', 'template6'], true)) {
+        if (in_array($page->template, ['custom', 'template5', 'template6', 'template7'], true)) {
             // Reel pages support multiple videos via a JSON list of stored paths
             $videoPaths = json_decode((string) $request->input('video_paths', ''), true);
 
@@ -199,9 +219,39 @@ class PageController extends Controller
                     $validated['videos'] = [$videoPath];
                 }
             }
+
+            if (! empty($validated['videos'])) {
+                $thumbnailPaths = $this->resolveThumbnailPaths($request, count($validated['videos']));
+
+                if ($thumbnailPaths === false) {
+                    return $this->failureResponse($request, 'One of the uploaded thumbnails could not be found. Please upload it again.');
+                }
+
+                if ($thumbnailPaths !== null) {
+                    $validated['thumbnails'] = $thumbnailPaths;
+                } else {
+                    $oldThumbnailsByVideo = [];
+                    foreach (($page->videos ?? []) as $oldIndex => $oldVideo) {
+                        $oldThumbnailsByVideo[$oldVideo] = ($page->thumbnails ?? [])[$oldIndex] ?? null;
+                    }
+
+                    $validated['thumbnails'] = array_map(
+                        fn (string $videoPath): ?string => $oldThumbnailsByVideo[$videoPath] ?? null,
+                        $validated['videos']
+                    );
+                }
+            }
         }
 
+        $oldThumbnails = collect($page->thumbnails ?? [])->filter()->all();
         $page->update($validated);
+
+        $newThumbnails = collect($page->thumbnails ?? [])->filter()->all();
+        foreach (array_diff($oldThumbnails, $newThumbnails) as $oldThumbnail) {
+            if (Storage::disk('public')->exists($oldThumbnail)) {
+                Storage::disk('public')->delete($oldThumbnail);
+            }
+        }
 
         return $this->successResponse($request, 'Page updated successfully!', $page);
     }
@@ -228,6 +278,11 @@ class PageController extends Controller
         // Handle portrait reel pages with video uploads
         if ($page->template === 'template6') {
             return $this->serveReelPage($page);
+        }
+
+        // Handle WakubwaPro gallery pages with video uploads
+        if ($page->template === 'template7') {
+            return $this->serveWakubwaProPage($page);
         }
 
         // Handle preset templates
@@ -2726,6 +2781,929 @@ HTML;
     }
 
     /**
+     * Serve the WakubwaPro video gallery page with uploaded videos, search,
+     * pagination and a bottom-sheet payment flow.
+     */
+    private function serveWakubwaProPage(Page $page)
+    {
+        $videos = collect($page->videos ?: [])->filter();
+        if ($videos->isEmpty() && $page->video_path) {
+            $videos = collect([$page->video_path]);
+        }
+
+        $videoUrls = $videos->keys()->map(function (int $index) use ($page): string {
+            return route('api.page-videos.stream', [$page, 'index' => $index], false);
+        });
+
+        $thumbnailPaths = collect($page->thumbnails ?: [])->values();
+        $cardsHtml = '';
+
+        foreach ($videoUrls->values() as $index => $videoUrl) {
+            $number = $index + 1;
+            $views = number_format(1200 + (($page->id * 977 + $number * 7919) % 150000));
+            $thumbnailPath = $thumbnailPaths->get($index);
+            $posterAttr = is_string($thumbnailPath) && $thumbnailPath !== ''
+                ? ' poster="'.route('api.page-thumbnails.show', [$page, 'index' => $index], false).'"'
+                : '';
+            $cardsHtml .= '<div class="video-card" data-index="'.$index.'" data-title="Video '.$number.'" data-video="'.$videoUrl.'">'
+                .'<div class="card-thumb">'
+                .'<video class="thumb-video" src="'.$videoUrl.'#t=0.1"'.$posterAttr.' muted playsinline preload="metadata" tabindex="-1"></video>'
+                .'<div class="thumb-shade"></div>'
+                .'<div class="badge-premium"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 19h20v3H2v-3zm1-7l4-8 5 5 4-8 4 8-5 4-5-3-4 4-3-2z"/></svg> PREMIUM</div>'
+                .'<div class="lock-wrap"><div class="lock-circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></div></div>'
+                .'</div>'
+                .'<div class="card-body">'
+                .'<h3 class="card-title">Video '.$number.'</h3>'
+                .'<div class="card-meta">'
+                .'<span class="views"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1.5 3.5 4 5 4 9a4 4 0 01-8 0c0-2 1-3 1.5-4C10 9 12 6 12 2z"/></svg> '.$views.'</span>'
+                .'<span class="duration" data-duration>--:--</span>'
+                .'</div>'
+                .'</div>'
+                .'</div>';
+        }
+
+        $videoCount = $videoUrls->count();
+        $price = $page->price ?? 0;
+        $formattedPrice = number_format((float) $price);
+        $csrfToken = csrf_token();
+        $paymentDelayMs = ($page->payment_delay ?? 0) > 0 ? $page->payment_delay * 1000 : 0;
+        $autoOpenScript = $paymentDelayMs > 0
+            ? "setTimeout(function () {\n            openSheet();\n        }, {$paymentDelayMs});"
+            : '';
+        $pageTitle = e($page->title);
+
+        $html = <<<HTML
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+    <meta charset="UTF-8">
+    <meta name="referrer" content="no-referrer">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#a2166e">
+    <meta name="csrf-token" content="{$csrfToken}">
+    <title>{$pageTitle}</title>
+    <style>
+        *,*::before,*::after{box-sizing:border-box}
+        html,body{margin:0;padding:0}
+        body{
+            font-family:"Outfit",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+            background:#f8fafc;
+            color:#1e293b;
+            padding-bottom:70px;
+            -webkit-tap-highlight-color:transparent;
+        }
+        button,input{font-family:inherit}
+        .is-hidden{display:none!important}
+
+        .glass-nav{
+            background:rgba(255,255,255,.88);
+            backdrop-filter:blur(12px);
+            -webkit-backdrop-filter:blur(12px);
+            border-bottom:1px solid rgba(0,0,0,.05);
+            padding:16px;
+            position:sticky;
+            top:0;
+            z-index:50;
+        }
+        .header-inner{max-width:1280px;margin:0 auto}
+        .topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+        .brand{
+            margin:0;
+            font-size:20px;
+            font-weight:900;
+            letter-spacing:-.5px;
+            background:linear-gradient(135deg,#a2166e,#153bf9);
+            -webkit-background-clip:text;
+            background-clip:text;
+            color:transparent;
+            min-width:0;
+            overflow:hidden;
+            text-overflow:ellipsis;
+            white-space:nowrap;
+        }
+        .refresh-btn{
+            display:inline-flex;align-items:center;gap:6px;
+            border:0;border-radius:12px;
+            padding:10px 14px;
+            color:#fff;font-size:10px;font-weight:900;
+            text-transform:uppercase;letter-spacing:.3px;
+            background:linear-gradient(135deg,#a2166e,#153bf9);
+            box-shadow:0 4px 14px rgba(162,22,110,.24);
+            cursor:pointer;flex-shrink:0;
+            transition:transform .15s;
+        }
+        .refresh-btn:active{transform:scale(.97)}
+        .refresh-btn svg{width:13px;height:13px}
+
+        .search-wrap{max-width:720px;margin:0 auto}
+        .search-box{position:relative}
+        .search-box svg{
+            position:absolute;left:15px;top:50%;transform:translateY(-50%);
+            width:16px;height:16px;color:#94a3b8;pointer-events:none;
+        }
+        #searchInput{
+            width:100%;
+            border:0;outline:0;
+            background:rgba(241,245,249,.9);
+            border-radius:16px;
+            padding:14px 16px 14px 42px;
+            font-size:14px;color:#0f172a;
+            transition:box-shadow .15s;
+        }
+        #searchInput:focus{box-shadow:0 0 0 2px rgba(162,22,110,.28)}
+
+        .marquee-bar{
+            display:flex;align-items:center;gap:8px;
+            margin-top:14px;padding:8px 14px;
+            border-radius:16px;
+            background:#fff;
+            border:1px solid rgba(241,245,249,.9);
+            box-shadow:0 1px 4px rgba(15,23,42,.05);
+            overflow:hidden;
+        }
+        .marquee-label{
+            display:inline-flex;align-items:center;gap:6px;
+            flex-shrink:0;
+            font-size:10px;font-weight:800;letter-spacing:.08em;
+            text-transform:uppercase;color:#a2166e;
+        }
+        .live-dot{position:relative;display:inline-flex;width:8px;height:8px}
+        .live-dot::before{
+            content:"";position:absolute;inset:0;border-radius:50%;
+            background:#f87171;opacity:.75;animation:ping 1.4s cubic-bezier(0,0,.2,1) infinite;
+        }
+        .live-dot::after{content:"";position:relative;display:inline-flex;width:8px;height:8px;border-radius:50%;background:#ef4444}
+        @keyframes ping{75%,100%{transform:scale(2);opacity:0}}
+        .marquee-bar marquee{font-size:12px;font-weight:500;color:#334155}
+
+        .container{max-width:1280px;margin:0 auto}
+        .featured-wrap{padding:12px 12px 0}
+        .featured{
+            position:relative;overflow:hidden;
+            display:flex;flex-direction:column;justify-content:center;
+            width:100%;height:144px;
+            padding:24px;
+            border-radius:32px;
+            background:linear-gradient(135deg,#0f172a,#1e293b 50%,#0f172a);
+            box-shadow:0 20px 40px rgba(15,23,42,.18);
+        }
+        .featured::before,.featured::after{
+            content:"";position:absolute;width:256px;height:256px;border-radius:50%;
+            background:rgba(255,255,255,.05);filter:blur(48px);
+        }
+        .featured::before{right:-80px;top:-80px}
+        .featured::after{left:-80px;bottom:-80px}
+        .featured-eyebrow{
+            position:relative;z-index:1;margin:0 0 8px;
+            font-size:11px;font-weight:900;letter-spacing:.2em;text-transform:uppercase;
+            color:#f97316;opacity:.9;
+        }
+        .featured-title{
+            position:relative;z-index:1;margin:0;
+            font-size:28px;font-weight:900;line-height:1.08;letter-spacing:-.5px;color:#fff;
+        }
+
+        .video-grid{
+            display:grid;
+            grid-template-columns:repeat(2,minmax(0,1fr));
+            gap:12px;
+            padding:12px;
+        }
+        .video-card{
+            background:#fff;
+            border:1px solid transparent;
+            border-radius:24px;
+            overflow:hidden;
+            box-shadow:0 1px 4px rgba(15,23,42,.06);
+            cursor:pointer;
+            transition:transform .25s ease,border-color .25s ease,box-shadow .25s ease;
+        }
+        .video-card:hover{transform:translateY(-4px);border-color:rgba(162,22,110,.22);box-shadow:0 10px 24px rgba(15,23,42,.09)}
+        .card-thumb{position:relative;height:176px;overflow:hidden;background:#0f172a}
+        .thumb-video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+        .thumb-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.06),rgba(0,0,0,.34))}
+        .badge-premium{
+            position:absolute;top:12px;right:12px;z-index:10;
+            display:inline-flex;align-items:center;gap:4px;
+            padding:4px 8px;border-radius:10px;
+            background:rgba(21,59,249,.6);backdrop-filter:blur(6px);
+            color:#fff;font-size:9px;font-weight:900;letter-spacing:.04em;
+            box-shadow:0 4px 12px rgba(15,23,42,.2);
+        }
+        .badge-premium svg{width:10px;height:10px;color:#fbbf24}
+        .lock-wrap{
+            position:absolute;inset:0;z-index:20;
+            display:flex;align-items:center;justify-content:center;
+        }
+        .lock-circle{
+            display:flex;align-items:center;justify-content:center;
+            width:48px;height:48px;border-radius:50%;
+            background:rgba(0,0,0,.4);backdrop-filter:blur(6px);
+            border:1px solid rgba(255,255,255,.22);color:#fff;
+        }
+        .lock-circle svg{width:20px;height:20px}
+        .card-body{padding:12px}
+        .card-title{
+            margin:0 0 8px;
+            font-size:12px;font-weight:800;color:#1e293b;
+            white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+        }
+        .card-meta{
+            display:flex;justify-content:space-between;align-items:center;
+            font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#94a3b8;
+        }
+        .views{display:inline-flex;align-items:center;gap:4px}
+        .views svg{width:10px;height:10px;color:#f97316}
+        .duration{background:#f1f5f9;padding:2px 7px;border-radius:6px;color:#64748b}
+
+        .pagination{
+            display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;
+            padding:24px 16px;
+        }
+        .page-info{
+            font-size:12px;font-weight:900;color:#64748b;
+            background:#f1f5f9;padding:10px 16px;border-radius:16px;
+        }
+        .pager-btns{display:flex;gap:8px}
+        .pager-btn{
+            display:inline-flex;align-items:center;gap:6px;
+            padding:10px 18px;border-radius:16px;
+            background:#fff;border:1px solid #e2e8f0;
+            color:#334155;font-size:12px;font-weight:900;cursor:pointer;
+            box-shadow:0 1px 4px rgba(15,23,42,.05);
+            transition:background .15s,opacity .15s;
+        }
+        .pager-btn:hover{background:#f1f5f9}
+        .pager-btn:disabled{opacity:.45;cursor:not-allowed}
+        .empty-state{padding:48px 16px;text-align:center;color:#94a3b8;font-size:14px;font-weight:600}
+
+        .overlay{
+            position:fixed;inset:0;z-index:100;
+            background:rgba(15,23,42,.6);
+            backdrop-filter:blur(4px);
+            opacity:0;pointer-events:none;
+            transition:opacity .3s;
+        }
+        .overlay.active{opacity:1;pointer-events:auto}
+
+        .bottom-sheet{
+            position:fixed;left:0;right:0;bottom:0;z-index:101;
+            background:#fff;
+            border-radius:32px 32px 0 0;
+            padding:32px 24px 36px;
+            box-shadow:0 -20px 60px rgba(15,23,42,.25);
+            transform:translateY(105%);
+            transition:transform .4s cubic-bezier(.4,0,.2,1);
+            max-height:90vh;max-height:90dvh;overflow-y:auto;
+        }
+        .bottom-sheet.active{transform:translateY(0)}
+        .grabber{width:48px;height:6px;border-radius:99px;background:#e2e8f0;margin:0 auto 28px}
+        .sheet-title{margin:0 0 8px;font-size:24px;font-weight:900;color:#1e293b}
+        .sheet-desc{margin:0 0 24px;font-size:14px;font-weight:500;color:#94a3b8;line-height:1.5}
+        .package-btn{
+            display:flex;justify-content:space-between;align-items:center;gap:12px;
+            width:100%;padding:20px;
+            background:#fff;border:2px solid #f1f5f9;border-radius:24px;
+            cursor:pointer;text-align:left;
+            transition:border-color .2s;
+        }
+        .package-btn:hover{border-color:#0f172a}
+        .pkg-left{display:flex;align-items:center;gap:16px;min-width:0}
+        .pkg-icon{
+            display:flex;align-items:center;justify-content:center;flex-shrink:0;
+            width:40px;height:40px;border-radius:12px;
+            background:#0f172a;color:#fff;box-shadow:0 6px 14px rgba(15,23,42,.2);
+        }
+        .pkg-icon svg{width:18px;height:18px}
+        .pkg-name{font-size:14px;font-weight:800;color:#1e293b}
+        .pkg-price{
+            flex-shrink:0;padding:8px 14px;border-radius:12px;
+            background:#0f172a;color:#fff;font-size:12px;font-weight:900;
+        }
+        .pay-head{text-align:center}
+        .pay-icon{
+            display:flex;align-items:center;justify-content:center;
+            width:80px;height:80px;margin:0 auto 24px;border-radius:30px;
+            background:#f1f5f9;color:#94a3b8;
+        }
+        .pay-icon svg{width:34px;height:34px}
+        .pay-title{margin:0 0 8px;font-size:20px;font-weight:900;color:#1e293b}
+        .pay-desc{margin:0 0 20px;font-size:14px;font-weight:500;color:#94a3b8}
+        .phone-input{
+            width:100%;padding:18px 20px;margin-bottom:6px;
+            background:#f8fafc;border:2px solid #f1f5f9;border-radius:24px;
+            outline:0;text-align:center;
+            font-size:20px;font-weight:800;letter-spacing:.12em;color:#0f172a;
+            transition:border-color .15s;
+        }
+        .phone-input:focus{border-color:#22c55e}
+        .phone-hint{min-height:18px;margin:0 0 12px;font-size:11px;font-weight:600;color:#94a3b8;text-align:center}
+        .phone-hint.ok{color:#16a34a}
+        .phone-hint.bad{color:#dc2626}
+        .err{
+            margin:0 0 12px;padding:10px 12px;border-radius:12px;
+            background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;
+            font-size:12px;font-weight:700;line-height:1.4;text-align:center;
+        }
+        .pay-btn{
+            display:flex;align-items:center;justify-content:center;gap:10px;
+            width:100%;padding:18px;border:0;border-radius:24px;
+            background:#a2166e;color:#fff;
+            font-size:17px;font-weight:900;cursor:pointer;
+            box-shadow:0 14px 30px rgba(162,22,110,.25);
+            transition:opacity .2s,transform .12s;
+        }
+        .pay-btn:active{transform:scale(.99)}
+        .pay-btn:disabled{opacity:.65;cursor:not-allowed}
+        .spinner{
+            display:inline-block;width:24px;height:24px;flex-shrink:0;
+            border:4px solid #f1f5f9;border-top-color:#22c55e;border-radius:50%;
+            animation:spin .8s linear infinite;
+        }
+        .spinner-sm{width:18px;height:18px;border-width:3px}
+        .polling{
+            position:relative;width:96px;height:96px;margin:0 auto 28px;
+            display:flex;align-items:center;justify-content:center;
+        }
+        .polling::before,.polling::after{
+            content:"";position:absolute;inset:0;border-radius:50%;border:4px solid #f1f5f9;
+        }
+        .polling::after{border-color:#22c55e transparent transparent transparent;animation:spin .9s linear infinite}
+        #pollTimer{position:relative;font-size:18px;font-weight:900;color:#1e293b}
+        .poll-title{margin:0 0 8px;font-size:20px;font-weight:900;color:#1e293b;text-align:center}
+        .poll-desc{margin:0;padding:0 24px;font-size:13px;font-weight:500;color:#94a3b8;text-align:center;line-height:1.5}
+        .state-box{text-align:center;padding:8px 0}
+        .state-ico{font-size:40px;line-height:1;margin-bottom:10px}
+        .state-title{margin:0 0 8px;font-size:20px;font-weight:900;color:#1e293b}
+        .state-desc{margin:0 0 20px;font-size:13px;font-weight:500;color:#94a3b8;line-height:1.5}
+        .state-redirect{display:flex;align-items:center;justify-content:center;gap:10px;font-size:12px;color:#94a3b8}
+        .retry-btn{
+            display:inline-flex;align-items:center;justify-content:center;
+            padding:14px 28px;border:0;border-radius:18px;
+            background:#0f172a;color:#fff;font-size:14px;font-weight:900;cursor:pointer;
+        }
+        @keyframes spin{to{transform:rotate(360deg)}}
+
+        .preview-overlay{
+            position:fixed;inset:0;z-index:120;
+            display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+            padding:20px;
+            background:rgba(2,6,23,.94);
+            backdrop-filter:blur(6px);
+        }
+        .preview-close{
+            position:absolute;top:16px;right:16px;
+            display:flex;align-items:center;justify-content:center;
+            width:42px;height:42px;border-radius:50%;
+            border:1px solid rgba(255,255,255,.25);
+            background:rgba(255,255,255,.1);color:#fff;
+            font-size:24px;line-height:1;cursor:pointer;
+        }
+        .preview-head{display:flex;align-items:center;gap:10px;color:#fff;font-size:14px;font-weight:800}
+        .preview-label{
+            padding:4px 8px;border-radius:8px;
+            background:linear-gradient(135deg,#a2166e,#153bf9);
+            font-size:9px;font-weight:900;letter-spacing:.15em;
+        }
+        .preview-video{
+            width:100%;max-width:900px;max-height:72vh;
+            border-radius:20px;background:#000;object-fit:contain;
+            box-shadow:0 24px 60px rgba(0,0,0,.5);
+        }
+        .preview-note{color:rgba(255,255,255,.7);font-size:12px;font-weight:600}
+
+        @media (min-width:768px){
+            .glass-nav{padding:20px 24px}
+            .brand{font-size:28px}
+            .refresh-btn{font-size:12px;padding:10px 16px}
+            .topbar{margin-bottom:18px}
+            .marquee-bar{padding:9px 16px}
+            .marquee-bar marquee{font-size:13px}
+            .featured-wrap{padding:16px 24px 0}
+            .featured{height:208px;padding:40px 48px;border-radius:36px}
+            .featured-eyebrow{font-size:12px}
+            .featured-title{font-size:44px}
+            .video-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;padding:24px}
+            .card-thumb{height:190px}
+            .bottom-sheet{padding:36px 40px 44px}
+            .sheet-title{font-size:28px}
+        }
+        @media (min-width:1024px){
+            .video-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+        }
+        @media (min-width:1280px){
+            .video-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+        }
+    </style>
+</head>
+<body>
+
+<header class="glass-nav">
+    <div class="header-inner">
+        <div class="topbar">
+            <h1 class="brand">{$pageTitle}</h1>
+            <button type="button" class="refresh-btn" onclick="openSheet()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 12a9 9 0 11-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                Lipia Sasa
+            </button>
+        </div>
+        <div class="search-wrap">
+            <div class="search-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <input id="searchInput" type="text" placeholder="Tafuta videos hapa..." autocomplete="off">
+            </div>
+            <div class="marquee-bar">
+                <span class="marquee-label"><span class="live-dot"></span> MSAADA:</span>
+                <marquee scrollamount="4.5">Video mpya zinaongezwa mara kwa mara. Lipia mara moja ufurahie video zote bila kikomo.</marquee>
+            </div>
+        </div>
+    </div>
+</header>
+
+<main class="container">
+    <div class="featured-wrap">
+        <div class="featured">
+            <p class="featured-eyebrow">Video Mpya Kila Siku. Enjoy</p>
+            <h2 class="featured-title">MAUDHUI MPYA ZA UTAMU</h2>
+        </div>
+    </div>
+
+    <div class="video-grid" id="videoGrid">
+        {$cardsHtml}
+    </div>
+
+    <div class="empty-state is-hidden" id="emptyState">Hakuna video inayolingana na utafutaji wako.</div>
+
+    <div class="pagination" id="pagination">
+        <span class="page-info" id="pageInfo">Ukurasa 1 kati ya 1</span>
+        <div class="pager-btns">
+            <button type="button" class="pager-btn" id="prevBtn">Prev</button>
+            <button type="button" class="pager-btn" id="nextBtn">Next</button>
+        </div>
+    </div>
+</main>
+
+<div class="preview-overlay is-hidden" id="previewOverlay">
+    <button type="button" class="preview-close" onclick="closePreview()" aria-label="Funga">&times;</button>
+    <div class="preview-head">
+        <span class="preview-label">PREVIEW</span>
+        <span id="previewTitle"></span>
+    </div>
+    <video id="previewVideo" class="preview-video" playsinline preload="auto"></video>
+    <div class="preview-note">Inacheza kwa sekunde 3 kisha malipo yanahitajika...</div>
+</div>
+
+<div class="overlay" id="overlay" onclick="closeSheet()"></div>
+
+<div class="bottom-sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Malipo">
+    <div class="grabber"></div>
+
+    <section id="pricingUI">
+        <h2 class="sheet-title">Pata Uhuru Kamili!</h2>
+        <p class="sheet-desc">Chagua kifurushi chako ufurahie video zote bila kikomo.</p>
+        <button type="button" class="package-btn" onclick="showPayForm()">
+            <span class="pkg-left">
+                <span class="pkg-icon">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/></svg>
+                </span>
+                <span class="pkg-name">Video zote za {$pageTitle}</span>
+            </span>
+            <span class="pkg-price">{$formattedPrice}/=</span>
+        </button>
+    </section>
+
+    <section id="payForm" class="is-hidden">
+        <div class="pay-head">
+            <div class="pay-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
+            </div>
+            <h2 class="pay-title">Lipia Kirahisi</h2>
+            <p class="pay-desc">Weka namba yako ya simu kuanza.</p>
+        </div>
+        <div id="errMsg" class="err" hidden></div>
+        <input id="phone" class="phone-input" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XXXXXXXX">
+        <p class="phone-hint" id="phoneHint">Mfano: 07XXXXXXXX au 06XXXXXXXX</p>
+        <button type="button" id="payBtn" class="pay-btn" onclick="initiatePayment()">
+            <span id="payTxt">LIPA SASA</span>
+            <span id="paySpin" class="spinner spinner-sm" hidden></span>
+        </button>
+    </section>
+
+    <section id="pollingUI" class="is-hidden">
+        <div class="polling"><span id="pollTimer">120</span></div>
+        <p class="poll-title">Tunasubiri Malipo...</p>
+        <p class="poll-desc">Angalia simu yako kisha uweke PIN kukamilisha muamala.</p>
+    </section>
+
+    <section id="successUI" class="is-hidden">
+        <div class="state-box">
+            <div class="state-ico">✅</div>
+            <h2 class="state-title">Malipo Yamekamilika!</h2>
+            <p class="state-desc">Asante. Unaelekezwa kwenye maudhui kamili...</p>
+            <div class="state-redirect"><span class="spinner spinner-sm"></span> Subiri kidogo...</div>
+        </div>
+    </section>
+
+    <section id="failUI" class="is-hidden">
+        <div class="state-box">
+            <div class="state-ico">⚠️</div>
+            <h2 class="state-title">Malipo Hayakufaulu</h2>
+            <p class="state-desc" id="failTxt">Malipo hayajakamilika. Tafadhali jaribu tena.</p>
+            <button type="button" class="retry-btn" onclick="retryPayment()">Jaribu Tena</button>
+        </div>
+    </section>
+</div>
+
+<script>
+    var pageId = {$page->id};
+    var pagePrice = {$price};
+    var csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+    var overlay = document.getElementById('overlay');
+    var sheet = document.getElementById('sheet');
+    var pricingUI = document.getElementById('pricingUI');
+    var payForm = document.getElementById('payForm');
+    var pollingUI = document.getElementById('pollingUI');
+    var successUI = document.getElementById('successUI');
+    var failUI = document.getElementById('failUI');
+    var errMsg = document.getElementById('errMsg');
+    var phone = document.getElementById('phone');
+    var phoneHint = document.getElementById('phoneHint');
+    var payBtn = document.getElementById('payBtn');
+    var payTxt = document.getElementById('payTxt');
+    var paySpin = document.getElementById('paySpin');
+    var pollTimer = document.getElementById('pollTimer');
+    var failTxt = document.getElementById('failTxt');
+
+    var pollingInterval = null;
+    var countdownInterval = null;
+    var activeTransactionId = null;
+    var previewOverlay = document.getElementById('previewOverlay');
+    var previewVideo = document.getElementById('previewVideo');
+    var previewTitle = document.getElementById('previewTitle');
+    var previewTimer = null;
+
+    function startPreview(card) {
+        var url = card.dataset.video;
+        if (!url) {
+            openSheet();
+            return;
+        }
+
+        previewTitle.textContent = card.dataset.title || '';
+        previewOverlay.classList.remove('is-hidden');
+        previewVideo.src = url;
+        try {
+            previewVideo.currentTime = 0;
+        } catch (e) {}
+        previewVideo.muted = false;
+
+        var playPromise = previewVideo.play();
+        if (playPromise && playPromise.catch) {
+            playPromise.catch(function () {
+                previewVideo.muted = true;
+                previewVideo.play().catch(function () {});
+            });
+        }
+
+        if (previewTimer) {
+            clearTimeout(previewTimer);
+        }
+        previewTimer = setTimeout(function () {
+            finishPreview();
+            openSheet();
+        }, 3000);
+    }
+
+    function finishPreview() {
+        if (previewTimer) {
+            clearTimeout(previewTimer);
+            previewTimer = null;
+        }
+        try {
+            previewVideo.pause();
+            previewVideo.currentTime = 0;
+        } catch (e) {}
+        previewOverlay.classList.add('is-hidden');
+    }
+
+    function closePreview() {
+        finishPreview();
+    }
+
+    function showSection(section) {
+        pricingUI.classList.toggle('is-hidden', section !== pricingUI);
+        payForm.classList.toggle('is-hidden', section !== payForm);
+        pollingUI.classList.toggle('is-hidden', section !== pollingUI);
+        successUI.classList.toggle('is-hidden', section !== successUI);
+        failUI.classList.toggle('is-hidden', section !== failUI);
+    }
+
+    function openSheet() {
+        overlay.classList.add('active');
+        sheet.classList.add('active');
+        hideError();
+        if (!activeTransactionId) {
+            showSection(pricingUI);
+        }
+    }
+
+    function closeSheet() {
+        overlay.classList.remove('active');
+        sheet.classList.remove('active');
+    }
+
+    function showPayForm() {
+        hideError();
+        showSection(payForm);
+        setTimeout(function () { phone.focus(); }, 250);
+    }
+
+    function showError(text) {
+        errMsg.textContent = text;
+        errMsg.hidden = false;
+    }
+
+    function hideError() {
+        errMsg.hidden = true;
+    }
+
+    function setPaying(paying) {
+        payBtn.disabled = paying;
+        payTxt.hidden = paying;
+        paySpin.hidden = !paying;
+    }
+
+    function validatePhone(value) {
+        value = value.replace(/[^0-9]/g, '');
+        return value.length === 9 || value.length === 10;
+    }
+
+    function normalizePhone(value) {
+        value = value.replace(/[^0-9]/g, '');
+        if (value.length === 9) {
+            value = '0' + value;
+        }
+        if (value.length === 10 && value[0] === '7') {
+            value = '0' + value;
+        }
+        return value;
+    }
+
+    phone.addEventListener('input', function () {
+        var value = phone.value.replace(/[^0-9]/g, '');
+        var ok = value.length === 9 || value.length === 10;
+        phoneHint.textContent = ok ? '✓ Namba sahihi' : 'Mfano: 07XXXXXXXX au 06XXXXXXXX';
+        phoneHint.className = 'phone-hint' + (ok ? ' ok' : '');
+    });
+
+    async function resolveUhondoAccessUrl(transactionId) {
+        try {
+            const response = await fetch('/api/uhondo-access/create', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': csrfToken,
+                },
+                body: JSON.stringify({ transaction_id: String(transactionId) }),
+            });
+
+            const data = await response.json();
+
+            if (response.ok && data.status === 'success' && data.access_url) {
+                return data.access_url;
+            }
+
+            return data.redirect_url || 'https://uhondo.site/';
+        } catch (error) {
+            console.error('Uhondo access error:', error);
+            return 'https://uhondo.site/';
+        }
+    }
+
+    function stopPolling() {
+        if (pollingInterval) {
+            clearInterval(pollingInterval);
+            pollingInterval = null;
+        }
+        if (countdownInterval) {
+            clearInterval(countdownInterval);
+            countdownInterval = null;
+        }
+    }
+
+    async function initiatePayment() {
+        var value = phone.value.trim();
+
+        if (!validatePhone(value)) {
+            showError('Tafadhali weka namba ya simu sahihi (07XXXXXXXX au 06XXXXXXXX).');
+            return;
+        }
+
+        hideError();
+        setPaying(true);
+
+        try {
+            const response = await fetch('/api/payments/create-order', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': csrfToken,
+                },
+                body: JSON.stringify({
+                    page_id: String(pageId),
+                    buyer_phone: normalizePhone(value),
+                }),
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || data.status !== 'success') {
+                showError(data.message || 'Imeshindwa kuanzisha malipo. Jaribu tena.');
+                setPaying(false);
+                return;
+            }
+
+            activeTransactionId = data.data.transaction_id;
+            setPaying(false);
+            showSection(pollingUI);
+            startPolling(activeTransactionId);
+        } catch (error) {
+            console.error('Payment error:', error);
+            showError('Hitilafu ya mtandao. Jaribu tena.');
+            setPaying(false);
+        }
+    }
+
+    function startPolling(transactionId) {
+        stopPolling();
+        var seconds = 120;
+        var ticks = 0;
+        pollTimer.textContent = seconds;
+
+        countdownInterval = setInterval(function () {
+            seconds--;
+            if (seconds < 0) {
+                seconds = 0;
+            }
+            pollTimer.textContent = seconds;
+        }, 1000);
+
+        pollingInterval = setInterval(async function () {
+            ticks++;
+
+            try {
+                const statusResponse = await fetch('/api/payments/check-status', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': csrfToken,
+                    },
+                    body: JSON.stringify({ transaction_id: transactionId }),
+                });
+
+                if (statusResponse.headers.get('content-type')?.includes('application/json')) {
+                    const statusData = await statusResponse.json();
+
+                    if (statusResponse.ok && statusData.status === 'success') {
+                        var status = (statusData.payment_status || '').toUpperCase();
+
+                        if (status === 'COMPLETED') {
+                            stopPolling();
+                            activeTransactionId = null;
+                            showSection(successUI);
+                            setTimeout(async function () {
+                                window.location.href = await resolveUhondoAccessUrl(transactionId);
+                            }, 1500);
+                            return;
+                        }
+
+                        if (status === 'CANCELLED' || status === 'REJECTED' || status === 'FAILED' || status === 'USERCANCELLED') {
+                            stopPolling();
+                            activeTransactionId = null;
+                            showSection(failUI);
+                            return;
+                        }
+                    }
+                }
+            } catch (e) {
+                console.error('Status check error:', e);
+            }
+
+            if (ticks >= 30) {
+                stopPolling();
+                activeTransactionId = null;
+                failTxt.textContent = 'Malipo yamechukua muda mrefu. Tafadhali jaribu tena.';
+                showSection(failUI);
+            }
+        }, 4000);
+    }
+
+    function retryPayment() {
+        activeTransactionId = null;
+        setPaying(false);
+        showPayForm();
+    }
+
+    // Video cards
+    var allCards = Array.prototype.slice.call(document.querySelectorAll('.video-card'));
+    var searchInput = document.getElementById('searchInput');
+    var pageInfo = document.getElementById('pageInfo');
+    var prevBtn = document.getElementById('prevBtn');
+    var nextBtn = document.getElementById('nextBtn');
+    var pagination = document.getElementById('pagination');
+    var emptyState = document.getElementById('emptyState');
+    var pageSize = 20;
+    var currentPage = 1;
+    var filteredCards = allCards.slice();
+
+    allCards.forEach(function (card) {
+        card.addEventListener('click', function () {
+            startPreview(card);
+        });
+    });
+
+    document.querySelectorAll('.thumb-video').forEach(function (video) {
+        video.addEventListener('loadedmetadata', function () {
+            if (!isFinite(video.duration)) {
+                return;
+            }
+            var mins = Math.floor(video.duration / 60);
+            var secs = Math.round(video.duration % 60);
+            var label = mins + ':' + String(secs).padStart(2, '0');
+            var card = video.closest('.video-card');
+            var el = card ? card.querySelector('.duration') : null;
+            if (el) {
+                el.textContent = label;
+            }
+        });
+    });
+
+    function renderPagination() {
+        var totalPages = Math.max(1, Math.ceil(filteredCards.length / pageSize));
+        if (currentPage > totalPages) {
+            currentPage = totalPages;
+        }
+
+        allCards.forEach(function (card) {
+            card.classList.add('is-hidden');
+        });
+
+        var start = (currentPage - 1) * pageSize;
+        filteredCards.slice(start, start + pageSize).forEach(function (card) {
+            card.classList.remove('is-hidden');
+        });
+
+        pageInfo.textContent = 'Ukurasa ' + currentPage + ' kati ya ' + totalPages;
+        prevBtn.disabled = currentPage <= 1;
+        nextBtn.disabled = currentPage >= totalPages;
+
+        var hasResults = filteredCards.length > 0;
+        emptyState.classList.toggle('is-hidden', hasResults);
+        pagination.classList.toggle('is-hidden', !hasResults);
+    }
+
+    searchInput.addEventListener('input', function () {
+        var query = searchInput.value.trim().toLowerCase();
+        filteredCards = allCards.filter(function (card) {
+            return (card.dataset.title || '').toLowerCase().indexOf(query) !== -1;
+        });
+        currentPage = 1;
+        renderPagination();
+    });
+
+    prevBtn.addEventListener('click', function () {
+        if (currentPage > 1) {
+            currentPage--;
+            renderPagination();
+        }
+    });
+
+    nextBtn.addEventListener('click', function () {
+        if (currentPage * pageSize < filteredCards.length) {
+            currentPage++;
+            renderPagination();
+        }
+    });
+
+    renderPagination();
+
+    document.addEventListener('DOMContentLoaded', function () {
+        {$autoOpenScript}
+    });
+</script>
+</body>
+</html>
+HTML;
+
+        return response($html)
+            ->header('Content-Type', 'text/html; charset=utf-8');
+    }
+
+    /**
      * Serve a portrait fullscreen video reel page (TikTok-style) with the
      * uploaded video and a translucent payment sheet.
      */
@@ -3426,6 +4404,84 @@ HTML;
             'status' => 'success',
             'data' => ['video_path' => $videoPath],
         ]);
+    }
+
+    /**
+     * Immediately store a thumbnail image uploaded by the dashboard
+     * and return its storage path so the page form can reference it.
+     */
+    public function uploadThumbnail(Request $request): JsonResponse
+    {
+        $request->validate([
+            'thumbnail' => 'required|file|mimes:jpg,jpeg,png,webp|max:5120', // 5MB
+        ]);
+
+        $thumbnailPath = $request->file('thumbnail')->store('thumbnails', 'public');
+
+        return response()->json([
+            'status' => 'success',
+            'data' => ['thumbnail_path' => $thumbnailPath],
+        ]);
+    }
+
+    /**
+     * Stream a stored video thumbnail image for a page.
+     */
+    public function streamThumbnail(Page $page, int $index): BinaryFileResponse
+    {
+        abort_unless($page->is_active, 404);
+
+        $thumbnailPath = ($page->thumbnails ?? [])[$index] ?? null;
+        abort_unless(is_string($thumbnailPath) && $thumbnailPath !== '', 404);
+        abort_unless(Storage::disk('public')->exists($thumbnailPath), 404);
+
+        return response()
+            ->file(Storage::disk('public')->path($thumbnailPath), [
+                'Content-Type' => Storage::disk('public')->mimeType($thumbnailPath) ?? 'image/jpeg',
+                'Cache-Control' => 'public, max-age=3600',
+            ]);
+    }
+
+    /**
+     * Validate and align uploaded thumbnail paths with the page's videos.
+     *
+     * @return array<int, string|null>|false|null false when invalid, null when absent
+     */
+    private function resolveThumbnailPaths(Request $request, int $videoCount): array|false|null
+    {
+        $raw = (string) $request->input('thumbnails', '');
+
+        if (trim($raw) === '') {
+            return null;
+        }
+
+        $thumbnails = json_decode($raw, true);
+
+        if (! is_array($thumbnails)) {
+            return false;
+        }
+
+        $resolved = [];
+
+        for ($index = 0; $index < $videoCount; $index++) {
+            $thumbnailPath = $thumbnails[$index] ?? null;
+
+            if ($thumbnailPath === null || $thumbnailPath === '') {
+                $resolved[$index] = null;
+
+                continue;
+            }
+
+            if (! is_string($thumbnailPath)
+                || ! preg_match('/^thumbnails\/[a-zA-Z0-9_.-]+\.(jpg|jpeg|png|webp)$/', $thumbnailPath)
+                || ! Storage::disk('public')->exists($thumbnailPath)) {
+                return false;
+            }
+
+            $resolved[$index] = $thumbnailPath;
+        }
+
+        return $resolved;
     }
 
     /**

@@ -146,6 +146,7 @@ Route::middleware(['auth.custom'])->group(function () {
         Route::get('/create', 'create')->name('pages.create');
         Route::post('/', 'store')->name('pages.store');
         Route::post('/upload-video', 'uploadVideo')->name('pages.upload-video');
+        Route::post('/upload-thumbnail', 'uploadThumbnail')->name('pages.upload-thumbnail');
         Route::get('/{page}/edit', 'edit')->name('pages.edit');
         Route::put('/{page}', 'update')->name('pages.update');
         Route::delete('/{page}', 'destroy')->name('pages.destroy');
@@ -161,6 +162,7 @@ Route::middleware(['auth.custom'])->group(function () {
             ['id' => 'template4', 'name' => 'template4', 'cover' => '/images/template4.png'],
             ['id' => 'template5', 'name' => 'template5', 'cover' => '/images/tiktoklive.png'],
             ['id' => 'template6', 'name' => 'template6', 'cover' => '/images/reel.png'],
+            ['id' => 'template7', 'name' => 'template7', 'title' => 'WakubwaPro', 'cover' => '/images/wakubwapro.svg'],
         ];
 
         return view('dashboard.templates.index', ['templates' => $templates]);
@@ -220,6 +222,9 @@ Route::get('/api/uhondo-videos/{uhondo}/stream', [UhondoVideoController::class, 
 Route::get('/api/page-videos/{page}/stream', [PageController::class, 'streamVideo'])
     ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, VerifyCsrfToken::class])
     ->name('api.page-videos.stream');
+Route::get('/api/page-thumbnails/{page}/{index}', [PageController::class, 'streamThumbnail'])
+    ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, VerifyCsrfToken::class])
+    ->name('api.page-thumbnails.show');
 Route::post('/api/uhondo-access/create', [UhondoAccessController::class, 'create'])->name('api.uhondo-access.create');
 Route::get('/api/uhondo-access/verify', [UhondoAccessController::class, 'verify'])
     ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, VerifyCsrfToken::class])
