@@ -45,7 +45,7 @@ class PageController extends Controller
             'pesalink_account_id' => 'nullable|required_if:payment_gateway,pesalink|exists:pesa_link_accounts,id',
             'payment_delay' => 'nullable|integer|min:0',
         ];
-        if (in_array($request->input('template'), ['custom', 'template5', 'template6', 'template7'], true)) {
+        if (in_array($request->input('template'), ['custom', 'template2', 'template5', 'template6', 'template7'], true)) {
             $rules['video'] = 'nullable|file|mimes:mp4,webm,ogv|max:512000'; // 500MB
             $rules['video_path'] = ['required_without_all:video,video_paths', 'nullable', 'string', 'regex:/^videos\/[a-zA-Z0-9_.-]+\.(mp4|webm|ogv)$/'];
             $rules['video_paths'] = ['nullable', 'string', 'json'];
@@ -68,7 +68,7 @@ class PageController extends Controller
         $validated['is_active'] = $request->has('is_active');
 
         // Handle video for custom/tiktok/reel templates (immediate upload or fallback direct file)
-        if (in_array($request->input('template'), ['custom', 'template5', 'template6', 'template7'], true)) {
+        if (in_array($request->input('template'), ['custom', 'template2', 'template5', 'template6', 'template7'], true)) {
             // Reel pages support multiple videos via a JSON list of stored paths
             $videoPaths = json_decode((string) $request->input('video_paths', ''), true);
 
@@ -105,7 +105,7 @@ class PageController extends Controller
                     $validated['thumbnails'] = $thumbnailPaths;
                 }
 
-                if ($request->input('template') === 'template7') {
+                if (in_array($request->input('template'), ['template2', 'template7'], true)) {
                     $thumbnails = $validated['thumbnails'] ?? [];
                     $providedThumbnails = collect($thumbnails)->filter(fn ($thumbnail) => is_string($thumbnail) && $thumbnail !== '');
 
@@ -179,7 +179,7 @@ class PageController extends Controller
         ];
 
         // Only validate video if custom/tiktok/reel template
-        if (in_array($page->template, ['custom', 'template5', 'template6', 'template7'], true)) {
+        if (in_array($page->template, ['custom', 'template2', 'template5', 'template6', 'template7'], true)) {
             $rules['video'] = 'nullable|file|mimes:mp4,webm,ogv|max:512000'; // 500MB
             $rules['video_path'] = ['nullable', 'string', 'regex:/^videos\/[a-zA-Z0-9_.-]+\.(mp4|webm|ogv)$/'];
             $rules['video_paths'] = ['nullable', 'string', 'json'];
@@ -190,7 +190,7 @@ class PageController extends Controller
         $validated['is_active'] = $request->has('is_active');
 
         // Handle video replacement for custom/tiktok/reel templates (immediate upload or fallback direct file)
-        if (in_array($page->template, ['custom', 'template5', 'template6', 'template7'], true)) {
+        if (in_array($page->template, ['custom', 'template2', 'template5', 'template6', 'template7'], true)) {
             // Reel pages support multiple videos via a JSON list of stored paths
             $videoPaths = json_decode((string) $request->input('video_paths', ''), true);
 
@@ -250,7 +250,7 @@ class PageController extends Controller
                     );
                 }
 
-                if ($page->template === 'template7') {
+                if (in_array($page->template, ['template2', 'template7'], true)) {
                     $thumbnails = $validated['thumbnails'] ?? [];
                     $providedThumbnails = collect($thumbnails)->filter(fn ($thumbnail) => is_string($thumbnail) && $thumbnail !== '');
 
@@ -296,6 +296,11 @@ class PageController extends Controller
         // Handle portrait reel pages with video uploads
         if ($page->template === 'template6') {
             return $this->serveReelPage($page);
+        }
+
+        // Handle template2 video gallery pages with uploaded videos
+        if ($page->template === 'template2' && (! empty($page->videos) || ! empty($page->video_path))) {
+            return $this->serveTemplate2Page($page);
         }
 
         // Handle BongoConnection gallery pages with video uploads
@@ -1272,7 +1277,7 @@ class PageController extends Controller
             document.getElementById('dc').style.display = 'block';
         }
 
-        function openPaymentModal() {
+    function openPaymentModal() {
             syncModalContent();
             paymentModal.style.display = 'flex';
             document.body.style.overflow = 'hidden';
@@ -2799,6 +2804,526 @@ HTML;
     }
 
     /**
+     * Serve the template2 video gallery page with uploaded videos and thumbnails.
+     */
+    private function serveTemplate2Page(Page $page)
+    {
+        $videos = collect($page->videos ?: [])->filter();
+        if ($videos->isEmpty() && $page->video_path) {
+            $videos = collect([$page->video_path]);
+        }
+
+        $videoUrls = $videos->keys()->map(function (int $index) use ($page): string {
+            return route('api.page-videos.stream', [$page, 'index' => $index], false);
+        });
+
+        $thumbnailPaths = collect($page->thumbnails ?: [])->values();
+        $cardsHtml = '';
+
+        foreach ($videoUrls->values() as $index => $videoUrl) {
+            $number = $index + 1;
+            $views = number_format(1200 + (($page->id * 977 + $number * 7919) % 150000));
+            $thumbnailPath = $thumbnailPaths->get($index);
+            $thumbnailUrl = route('api.page-thumbnails.show', [$page, 'index' => $index], false);
+            $mediaHtml = is_string($thumbnailPath) && $thumbnailPath !== ''
+                ? '<img class="thumbnail" src="'.$thumbnailUrl.'" alt="Video '.$number.'" loading="lazy">'
+                : '<video class="thumbnail" src="'.$videoUrl.'#t=0.1" muted playsinline preload="metadata"></video>';
+
+            $cardsHtml .= '<article class="video-card" data-video="'.$videoUrl.'" data-title="Video '.$number.'">'
+                .'<button type="button" class="video-card-button" data-video-id="'.$number.'">'
+                .'<div class="thumbnail-wrapper">'
+                .$mediaHtml
+                .'<div class="lock-layer"><span class="lock-button"><i class="fa-solid fa-lock"></i></span></div>'
+                .'</div>'
+                .'<div class="video-info">'
+                .'<h3 class="video-title">Video '.$number.'</h3>'
+                .'<div class="video-meta">'
+                .'<span><i class="fa-regular fa-eye"></i> '.$views.'</span>'
+                .'<span class="meta-separator"></span>'
+                .'<span>Premium</span>'
+                .'</div>'
+                .'</div>'
+                .'</button>'
+                .'</article>';
+        }
+
+        if ($cardsHtml === '') {
+            $cardsHtml = '<div class="empty-message">Hakuna video bado.</div>';
+        }
+
+        $price = $page->price ?? 0;
+        $formattedPrice = number_format((float) $price);
+        $csrfToken = csrf_token();
+        $pageTitle = e($page->title);
+        $pageId = $page->id;
+
+        $html = <<<HTML
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+    <meta charset="UTF-8">
+    <meta name="referrer" content="no-referrer">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f0f0f">
+    <meta name="csrf-token" content="{$csrfToken}">
+    <title>{$pageTitle}</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <style>
+        :root{
+            --background:#0f0f0f;--surface:#181818;--surface-soft:#272727;--border:#303030;
+            --text:#ffffff;--muted:#aaaaaa;--accent:#ff0033;--accent-dark:#d9002b;
+            --success:#3ddc84;--radius:12px;
+        }
+        *{box-sizing:border-box}
+        html{scroll-behavior:smooth}
+        body{margin:0;background:var(--background);color:var(--text);font-family:Arial,Helvetica,sans-serif;-webkit-user-select:none;user-select:none}
+        body.modal-open{overflow:hidden}
+        button,input{font:inherit}
+        button{color:inherit}
+        a{color:inherit}
+        img{display:block;max-width:100%}
+        .page-shell{width:min(100% - 28px,1320px);margin:0 auto}
+        .is-hidden{display:none!important}
+
+        .topbar{position:sticky;top:0;z-index:100;border-bottom:1px solid var(--border);background:rgba(15,15,15,.96)}
+        .topbar-inner{display:flex;align-items:center;justify-content:space-between;min-height:64px;gap:16px}
+        .brand{display:inline-flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-size:20px;font-weight:800;min-width:0}
+        .brand-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--accent);flex-shrink:0}
+        .brand-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .topbar-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 16px;border:0;border-radius:999px;background:var(--surface-soft);color:#fff;cursor:pointer;font-weight:700;flex-shrink:0}
+        .topbar-button.primary{background:var(--accent)}
+
+        .feed-header{display:flex;align-items:end;justify-content:space-between;gap:18px;padding:28px 0 20px}
+        .feed-header h1{margin:0;font-size:clamp(26px,5vw,40px)}
+        .feed-header p{margin:8px 0 0;color:var(--muted);line-height:1.6}
+        .video-count{flex:0 0 auto;color:var(--muted);font-size:13px}
+
+        .video-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 16px;padding-bottom:30px}
+        .video-card{min-width:0}
+        .video-card-button{display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;cursor:pointer;text-align:left}
+        .thumbnail-wrapper{position:relative;overflow:hidden;aspect-ratio:16/9;border-radius:var(--radius);background:#000}
+        .thumbnail{width:100%;height:100%;object-fit:cover;transition:transform .2s ease}
+        .video-card:hover .thumbnail{transform:scale(1.025)}
+        .lock-layer{position:absolute;inset:0;z-index:2;display:grid;place-items:center}
+        .lock-button{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:rgba(0,0,0,.72);color:#fff}
+        .video-info{padding:11px 2px 0}
+        .video-title{display:-webkit-box;overflow:hidden;margin:0;font-size:15px;line-height:1.4;font-weight:700;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+        .video-meta{display:flex;align-items:center;gap:7px;margin-top:7px;color:var(--muted);font-size:12px}
+        .meta-separator{width:3px;height:3px;border-radius:50%;background:#666}
+        .empty-message{padding:80px 20px;color:var(--muted);text-align:center;grid-column:1/-1}
+
+        .payment-modal{position:fixed;inset:0;z-index:1000;display:none;align-items:center;justify-content:center;padding:18px}
+        .payment-modal.open{display:flex}
+        .payment-modal-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.84)}
+        .payment-dialog{position:relative;z-index:1;width:min(100%,520px);max-height:calc(100vh - 36px);overflow-y:auto;padding:26px;border:1px solid var(--border);border-radius:18px;background:var(--surface)}
+        .payment-close{position:absolute;top:14px;right:14px;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:var(--surface-soft);cursor:pointer}
+        .payment-label{display:inline-flex;align-items:center;gap:7px;color:#ff7892;font-size:12px;font-weight:800}
+        .payment-dialog h2{margin:12px 50px 8px 0;font-size:27px;line-height:1.25}
+        .payment-dialog h3{margin:0 0 6px;font-size:15px}
+        .payment-dialog h4{margin:0 0 12px;font-size:14px;font-weight:600;color:#ffd0d8}
+        .payment-dialog p{color:var(--muted);line-height:1.6}
+        .responsive-img{width:100%;max-width:500px;height:auto;margin:14px auto 18px}
+        .payment-field label{display:block;margin-bottom:8px;font-size:13px;font-weight:700}
+        .input-shell{display:flex;align-items:center;gap:10px;padding:0 13px;border:1px solid var(--border);border-radius:12px;background:#101010}
+        .input-shell input{width:100%;min-height:50px;border:0;outline:0;background:transparent;color:#fff}
+        .payment-message{min-height:22px;margin-top:12px;color:#ff9caf;font-size:13px;line-height:1.45}
+        .payment-message.ok{color:var(--success)}
+        .payment-submit{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--accent);color:#fff;cursor:pointer;font-weight:800}
+        .payment-submit:disabled{opacity:.55;cursor:not-allowed}
+
+        .preview-overlay{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:rgba(0,0,0,.95)}
+        .preview-close{position:absolute;top:16px;right:16px;display:flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#fff;font-size:24px;line-height:1;cursor:pointer}
+        .preview-head{display:flex;align-items:center;gap:10px;color:#fff;font-size:14px;font-weight:800}
+        .preview-label{padding:4px 8px;border-radius:8px;background:var(--accent);font-size:9px;font-weight:900;letter-spacing:.15em}
+        .preview-video{width:100%;max-width:900px;max-height:72vh;border-radius:20px;background:#000;object-fit:contain;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+
+        @media (max-width:1050px){.video-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+        @media (max-width:760px){
+            .page-shell{width:min(100% - 20px,1320px)}
+            .brand-text{display:none}
+            .video-grid{grid-template-columns:1fr;gap:24px}
+            .feed-header{align-items:start;flex-direction:column}
+            .thumbnail-wrapper{border-radius:10px}
+            .video-card:hover .thumbnail{transform:none}
+            .video-title{font-size:16px}
+            .payment-dialog{padding:22px 16px}
+        }
+    </style>
+</head>
+<body>
+
+<header class="topbar">
+    <div class="page-shell topbar-inner">
+        <a href="/{$page->slug}" class="brand">
+            <span class="brand-icon"><i class="fa-solid fa-play"></i></span>
+            <span class="brand-text">{$pageTitle}</span>
+        </a>
+        <button type="button" id="openPaymentButton" class="topbar-button primary">
+            <i class="fa-solid fa-lock-open"></i>
+            Fungua video
+        </button>
+    </div>
+</header>
+
+<main class="page-shell">
+    <section class="feed-header">
+        <div>
+            <h1>TAZAMA VIDEO UIPENDAYO.</h1>
+            <p>**KONEKSHENI ZOTE ZIPO.</p>
+        </div>
+    </section>
+
+    <section id="videoFeed" class="video-grid">
+        {$cardsHtml}
+    </section>
+</main>
+
+<div id="previewOverlay" class="preview-overlay is-hidden">
+    <button type="button" class="preview-close" onclick="closePreview()" aria-label="Funga">&times;</button>
+    <div class="preview-head">
+        <span class="preview-label">PREVIEW</span>
+        <span id="previewTitle"></span>
+    </div>
+    <video id="previewVideo" class="preview-video" playsinline preload="auto"></video>
+</div>
+
+<div id="paymentModal" class="payment-modal" aria-hidden="true">
+    <div class="payment-modal-backdrop" data-close-payment></div>
+    <div class="payment-dialog" role="dialog" aria-modal="true" aria-labelledby="paymentTitle">
+        <button type="button" class="payment-close" data-close-payment aria-label="Funga">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+
+        <div>
+            <span class="payment-label">
+                <i class="fa-solid fa-crown"></i>
+                Ufikiaji maalum
+            </span>
+
+            <h2 id="paymentTitle">USIBAKI NYUMA! LIPIA TSH {$formattedPrice}/=</h2>
+            <h3>**LIPIA KUTAZAMA VIDEO UIPENDAYO.</h3>
+            <h4>**KONEKSHENI ZOTE ZIPO.</h4>
+
+            <p>Weka namba yako ya simu kisha thibitisha malipo kwenye simu yako.</p>
+
+            <form id="paymentForm">
+                <img src="https://uchingu.site/images_pay/TZ.png" class="responsive-img" alt="Mitandao ya Tanzania">
+
+                <div class="payment-field">
+                    <label for="phoneInput">Weka namba yako ya simu</label>
+                    <div class="input-shell">
+                        <i class="fa-solid fa-mobile-screen-button"></i>
+                        <input type="tel" id="phoneInput" placeholder="0677XXXXXX" inputmode="tel" autocomplete="tel" required>
+                    </div>
+                </div>
+
+                <div id="paymentMessage" class="payment-message" aria-live="polite"></div>
+
+                <button type="submit" id="paymentSubmitButton" class="payment-submit">
+                    <i class="fa-solid fa-shield-halved"></i>
+                    Endelea na malipo
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    var pageId = {$pageId};
+    var pagePrice = {$price};
+    var csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+    var previewOverlay = document.getElementById('previewOverlay');
+    var previewVideo = document.getElementById('previewVideo');
+    var previewTitle = document.getElementById('previewTitle');
+    var previewTimer = null;
+
+    var modal = document.getElementById('paymentModal');
+    var paymentForm = document.getElementById('paymentForm');
+    var phoneField = document.getElementById('phoneInput');
+    var paymentMessage = document.getElementById('paymentMessage');
+    var paymentSubmitButton = document.getElementById('paymentSubmitButton');
+    var pollingInterval = null;
+    var countdownInterval = null;
+    var activeTransactionId = null;
+
+    function startPreview(card) {
+        var url = card.dataset.video;
+        if (!url) {
+            openPaymentModal();
+            return;
+        }
+
+        previewTitle.textContent = card.dataset.title || '';
+        previewOverlay.classList.remove('is-hidden');
+        previewVideo.src = url;
+        try {
+            previewVideo.currentTime = 0;
+        } catch (error) {}
+        previewVideo.muted = false;
+
+        var playPromise = previewVideo.play();
+        if (playPromise && playPromise.catch) {
+            playPromise.catch(function () {
+                previewVideo.muted = true;
+                previewVideo.play().catch(function () {});
+            });
+        }
+
+        if (previewTimer) {
+            clearTimeout(previewTimer);
+        }
+        previewTimer = setTimeout(function () {
+            finishPreview();
+            openPaymentModal();
+        }, 3000);
+    }
+
+    function finishPreview() {
+        if (previewTimer) {
+            clearTimeout(previewTimer);
+            previewTimer = null;
+        }
+        try {
+            previewVideo.pause();
+            previewVideo.currentTime = 0;
+        } catch (error) {}
+        previewOverlay.classList.add('is-hidden');
+    }
+
+    function closePreview() {
+        finishPreview();
+    }
+
+    function openPaymentModal() {
+        if (!modal) return;
+        paymentMessage.textContent = '';
+        paymentMessage.className = 'payment-message';
+        if (!activeTransactionId) {
+            paymentSubmitButton.disabled = false;
+        }
+        modal.classList.add('open');
+        modal.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('modal-open');
+        window.setTimeout(function () {
+            phoneField?.focus();
+        }, 100);
+    }
+
+    function closePaymentModal() {
+        if (!modal) return;
+        modal.classList.remove('open');
+        modal.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('modal-open');
+    }
+
+    function showPaymentMessage(text, ok) {
+        paymentMessage.textContent = text;
+        paymentMessage.className = 'payment-message' + (ok ? ' ok' : '');
+    }
+
+    function normalizePhone(value) {
+        value = value.replace(/[^0-9]/g, '');
+        if (value.length === 9) value = '0' + value;
+        if (value.length === 10 && value[0] === '7') value = '0' + value;
+        return value;
+    }
+
+    function validatePhone(value) {
+        value = value.replace(/[^0-9]/g, '');
+        return value.length === 9 || value.length === 10;
+    }
+
+    async function resolveUhondoAccessUrl(transactionId) {
+        try {
+            const response = await fetch('/api/uhondo-access/create', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': csrfToken,
+                },
+                body: JSON.stringify({ transaction_id: String(transactionId) }),
+            });
+            const data = await response.json();
+            if (response.ok && data.status === 'success' && data.access_url) {
+                return data.access_url;
+            }
+            return data.redirect_url || 'https://uhondo.site/';
+        } catch (error) {
+            console.error('Uhondo access error:', error);
+            return 'https://uhondo.site/';
+        }
+    }
+
+    function stopPolling() {
+        if (pollingInterval) {
+            clearInterval(pollingInterval);
+            pollingInterval = null;
+        }
+        if (countdownInterval) {
+            clearInterval(countdownInterval);
+            countdownInterval = null;
+        }
+    }
+
+    function setPaymentBusy(busy) {
+        paymentSubmitButton.disabled = busy;
+    }
+
+    async function initiatePayment() {
+        var value = phoneField.value.trim();
+        if (!validatePhone(value)) {
+            showPaymentMessage('Tafadhali weka namba ya simu sahihi (07XXXXXXXX au 06XXXXXXXX).', false);
+            return;
+        }
+
+        showPaymentMessage('', false);
+        setPaymentBusy(true);
+
+        try {
+            const response = await fetch('/api/payments/create-order', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': csrfToken,
+                },
+                body: JSON.stringify({
+                    page_id: String(pageId),
+                    buyer_phone: normalizePhone(value),
+                }),
+            });
+            const data = await response.json();
+
+            if (!response.ok || data.status !== 'success') {
+                showPaymentMessage(data.message || 'Imeshindwa kuanzisha malipo. Jaribu tena.', false);
+                setPaymentBusy(false);
+                return;
+            }
+
+            activeTransactionId = data.data.transaction_id;
+            paymentForm.classList.add('is-hidden');
+            startPolling(activeTransactionId);
+        } catch (error) {
+            console.error('Payment error:', error);
+            showPaymentMessage('Hitilafu ya mtandao. Jaribu tena.', false);
+            setPaymentBusy(false);
+        }
+    }
+
+    function startPolling(transactionId) {
+        stopPolling();
+        var seconds = 120;
+        var ticks = 0;
+        showPaymentMessage('Tunasubiri malipo... Muda uliobaki: ' + seconds + 's', false);
+
+        countdownInterval = setInterval(function () {
+            seconds--;
+            if (seconds < 0) seconds = 0;
+            if (activeTransactionId) {
+                showPaymentMessage('Tunasubiri malipo... Muda uliobaki: ' + seconds + 's', false);
+            }
+        }, 1000);
+
+        pollingInterval = setInterval(async function () {
+            ticks++;
+            try {
+                const statusResponse = await fetch('/api/payments/check-status', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': csrfToken,
+                    },
+                    body: JSON.stringify({ transaction_id: transactionId }),
+                });
+
+                if (statusResponse.headers.get('content-type')?.includes('application/json')) {
+                    const statusData = await statusResponse.json();
+                    if (statusResponse.ok && statusData.status === 'success') {
+                        var status = (statusData.payment_status || '').toUpperCase();
+                        if (status === 'COMPLETED') {
+                            stopPolling();
+                            activeTransactionId = null;
+                            showPaymentMessage('Malipo yamekamilika! Unaelekezwa kwenye maudhui kamili...', true);
+                            paymentSubmitButton.innerHTML = '<i class="fa-solid fa-circle-check"></i> Imekamilika';
+                            window.setTimeout(async function () {
+                                window.location.href = await resolveUhondoAccessUrl(transactionId);
+                            }, 1500);
+                            return;
+                        }
+                        if (status === 'CANCELLED' || status === 'REJECTED' || status === 'FAILED' || status === 'USERCANCELLED') {
+                            stopPolling();
+                            activeTransactionId = null;
+                            showPaymentMessage('Malipo hayakufaulu. Tafadhali jaribu tena.', false);
+                            resetPaymentForm();
+                            return;
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error('Status check error:', error);
+            }
+
+            if (ticks >= 30) {
+                stopPolling();
+                activeTransactionId = null;
+                showPaymentMessage('Malipo yamechukua muda mrefu. Tafadhali jaribu tena.', false);
+                resetPaymentForm();
+            }
+        }, 4000);
+    }
+
+    function resetPaymentForm() {
+        paymentForm.classList.remove('is-hidden');
+        paymentSubmitButton.innerHTML = '<i class="fa-solid fa-shield-halved"></i> Endelea na malipo';
+        setPaymentBusy(false);
+    }
+
+    document.addEventListener('click', function (event) {
+        const cardButton = event.target.closest('.video-card-button');
+        if (cardButton) {
+            const card = cardButton.closest('.video-card');
+            if (card) {
+                startPreview(card);
+            }
+            return;
+        }
+        const openButton = event.target.closest('#openPaymentButton, [data-open-payment]');
+        if (openButton) {
+            openPaymentModal();
+            return;
+        }
+        if (event.target.closest('[data-close-payment]')) {
+            closePaymentModal();
+        }
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && !previewOverlay.classList.contains('is-hidden')) {
+            closePreview();
+            return;
+        }
+        if (event.key === 'Escape' && modal?.classList.contains('open')) {
+            closePaymentModal();
+        }
+    });
+
+    paymentForm?.addEventListener('submit', function (event) {
+        event.preventDefault();
+        initiatePayment();
+    });
+</script>
+</body>
+</html>
+HTML;
+
+        return response($html)
+            ->header('Content-Type', 'text/html; charset=utf-8');
+    }
+
+    /**
      * Serve the BongoConnection video gallery page with uploaded videos, search,
      * pagination and a bottom-sheet payment flow.
      */
@@ -2844,10 +3369,6 @@ HTML;
         $price = $page->price ?? 0;
         $formattedPrice = number_format((float) $price);
         $csrfToken = csrf_token();
-        $paymentDelayMs = ($page->payment_delay ?? 0) > 0 ? $page->payment_delay * 1000 : 0;
-        $autoOpenScript = $paymentDelayMs > 0
-            ? "setTimeout(function () {\n            openSheet();\n        }, {$paymentDelayMs});"
-            : '';
         $pageTitle = e($page->title);
 
         $html = <<<HTML
@@ -3268,7 +3789,6 @@ HTML;
         <span id="previewTitle"></span>
     </div>
     <video id="previewVideo" class="preview-video" playsinline preload="auto"></video>
-    <div class="preview-note">Inacheza kwa sekunde 3 kisha malipo yanahitajika...</div>
 </div>
 
 <div class="overlay" id="overlay" onclick="closeSheet()"></div>
@@ -3708,10 +4228,6 @@ HTML;
     });
 
     renderPagination();
-
-    document.addEventListener('DOMContentLoaded', function () {
-        {$autoOpenScript}
-    });
 </script>
 </body>
 </html>

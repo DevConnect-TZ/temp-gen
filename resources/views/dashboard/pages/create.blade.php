@@ -89,7 +89,7 @@
 
             <!-- Template 2: UTAMU+ -->
             <label class="cursor-pointer group">
-                <input type="radio" name="template" value="template2" class="hidden template-radio" data-is-preset="true" {{ old('template') === 'template2' ? 'checked' : '' }}>
+                <input type="radio" name="template" value="template2" class="hidden template-radio" data-is-preset="false" {{ old('template') === 'template2' ? 'checked' : '' }}>
                 <div class="template-card border-2 border-gray-300 rounded-lg overflow-hidden transition hover:border-indigo-400 group-hover:shadow-lg">
                     <!-- Preview Image -->
                     <div class="h-40 bg-gray-900 overflow-hidden flex items-center justify-center">
@@ -600,7 +600,7 @@
         const selectedTemplate = document.querySelector('.template-radio:checked');
         const isPreset = selectedTemplate?.dataset.isPreset === 'true';
         const isTikTok = selectedTemplate?.value === 'template5';
-        const isBongo = selectedTemplate?.value === 'template7';
+        const isBongo = selectedTemplate?.value === 'template7' || selectedTemplate?.value === 'template2';
 
         if (isPreset) {
             videoSection.classList.add('hidden');
@@ -1298,7 +1298,7 @@
 
     function isVideoTemplateSelected() {
         const selected = document.querySelector('.template-radio:checked');
-        return selected && (selected.value === 'custom' || selected.value === 'template5' || selected.value === 'template6' || selected.value === 'template7');
+        return selected && (selected.value === 'custom' || selected.value === 'template2' || selected.value === 'template5' || selected.value === 'template6' || selected.value === 'template7');
     }
 
     function showUploadUI() {
@@ -1361,7 +1361,7 @@
 
         if (uploadInProgress || thumbnailUploadsInProgress > 0 || bongoUploadsInProgress > 0) {
             event.preventDefault();
-            if (selected?.value === 'template7') {
+            if (selected?.value === 'template7' || selected?.value === 'template2') {
                 setBongoError('Please wait for the uploads to finish.');
                 bongoSlotsSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
             } else {
@@ -1371,7 +1371,7 @@
             return;
         }
 
-        if (selected?.value === 'template7') {
+        if (selected?.value === 'template7' || selected?.value === 'template2') {
             const incompleteSlot = bongoSlots.length === 0 || bongoSlots.some((slot) => !slot.videoPath || !slot.thumbnailPath);
             if (incompleteSlot) {
                 event.preventDefault();

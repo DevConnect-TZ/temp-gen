@@ -910,7 +910,8 @@ class PageControllerTest extends TestCase
         $response->assertSee('/api/payments/create-order');
         $response->assertSee('/api/payments/check-status');
         $response->assertSee('openSheet();', false);
-        $response->assertSee('}, 6000);', false);
+        $response->assertDontSee('}, 6000);', false);
+        $response->assertDontSee('Inacheza kwa sekunde 3', false);
         $response->assertSee('Tafuta videos hapa');
     }
 
@@ -1083,5 +1084,129 @@ class PageControllerTest extends TestCase
         $response->assertSee('thumbnailsContainer', false);
         $response->assertSee('upload-thumbnail', false);
         $response->assertSee('videoList', false);
+    }
+
+    public function test_create_page_renders_template2_slot_upload_fields(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $response = $this->get('/pages/create');
+
+        $response->assertOk();
+        $response->assertSee('value="template2"', false);
+        $response->assertSee('bongoVideoCount', false);
+        $response->assertSee('bongoSlotsSection', false);
+    }
+
+    public function test_admin_can_create_template2_page_with_videos_and_thumbnails(): void
+    {
+        Storage::fake('public');
+        $videoOne = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $videoTwo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $thumbOne = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('one.png'));
+        $thumbTwo = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('two.png'));
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post('/pages', [
+            'title' => 'Video Zetu',
+            'template' => 'template2',
+            'price' => 1000,
+            'is_active' => true,
+            'video_paths' => json_encode([$videoOne, $videoTwo]),
+            'thumbnails' => json_encode([$thumbOne, $thumbTwo]),
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('status', 'success');
+
+        $page = Page::where('slug', 'video-zetu')->firstOrFail();
+        $this->assertSame('template2', $page->template);
+        $this->assertSame([$videoOne, $videoTwo], $page->videos);
+        $this->assertSame([$thumbOne, $thumbTwo], $page->thumbnails);
+    }
+
+    public function test_template2_page_requires_thumbnail_for_every_video(): void
+    {
+        Storage::fake('public');
+        $firstVideo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $secondVideo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $thumbnailPath = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload());
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post('/pages', [
+            'title' => 'Template Two Missing Thumbnail',
+            'template' => 'template2',
+            'price' => 1000,
+            'is_active' => true,
+            'video_paths' => json_encode([$firstVideo, $secondVideo]),
+            'thumbnails' => json_encode([$thumbnailPath]),
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertUnprocessable();
+        $response->assertJsonPath('status', 'error');
+        $this->assertDatabaseMissing('pages', ['title' => 'Template Two Missing Thumbnail']);
+    }
+
+    public function test_public_template2_page_renders_gallery_and_payment_modal(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('videos/zetu-a.mp4', $this->fakeMp4Content());
+        Storage::disk('public')->put('thumbnails/zetu-a.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lYQ5SAAAAABJRU5ErkJggg=='));
+
+        $page = Page::create([
+            'title' => 'Video Zetu Gallery',
+            'slug' => 'video-zetu-gallery',
+            'template' => 'template2',
+            'price' => 1000,
+            'video_path' => 'videos/zetu-a.mp4',
+            'videos' => ['videos/zetu-a.mp4'],
+            'thumbnails' => ['thumbnails/zetu-a.png'],
+            'is_active' => true,
+        ]);
+
+        $response = $this->get('/'.$page->slug);
+
+        $response->assertOk();
+        $response->assertSee('Video Zetu Gallery');
+        $response->assertSee('TAZAMA VIDEO UIPENDAYO.');
+        $response->assertSee('USIBAKI NYUMA! LIPIA TSH 1,000/=');
+        $response->assertSee('/api/page-thumbnails/'.$page->slug.'/0', false);
+        $response->assertSee('/api/payments/create-order', false);
+        $response->assertSee('/api/payments/check-status', false);
+        $response->assertSee('openPaymentModal', false);
+        $response->assertSee('startPreview', false);
+        $response->assertSee('previewOverlay', false);
+        $response->assertSee('previewVideo', false);
+        $response->assertSee('}, 3000);', false);
+        $response->assertSee('uchingu.site/images_pay/TZ.png', false);
+    }
+
+    public function test_edit_page_shows_template2_slot_upload_fields(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $page = Page::create([
+            'title' => 'Edit Template Two',
+            'slug' => 'edit-template-two',
+            'template' => 'template2',
+            'price' => 1000,
+            'video_path' => 'videos/a.mp4',
+            'videos' => ['videos/a.mp4'],
+            'thumbnails' => ['thumbnails/a.png'],
+            'is_active' => true,
+        ]);
+
+        $response = $this->get('/pages/'.$page->slug.'/edit');
+
+        $response->assertOk();
+        $response->assertSee('Template with uploaded video');
+        $response->assertSee('bongoVideoCount', false);
+        $response->assertSee('bongoSlotsSection', false);
     }
 }
