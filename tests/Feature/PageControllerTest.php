@@ -1043,6 +1043,7 @@ class PageControllerTest extends TestCase
         $response->assertSee('startPreview', false);
         $response->assertSee('3000', false);
         $response->assertSee('finishPreview', false);
+        $response->assertDontSee('<span class="preview-label">PREVIEW</span>', false);
     }
 
     public function test_thumbnail_stream_serves_uploaded_image(): void
@@ -1190,6 +1191,7 @@ class PageControllerTest extends TestCase
         $response->assertSee('previewOverlay', false);
         $response->assertSee('previewVideo', false);
         $response->assertSee('}, 3000);', false);
+        $response->assertDontSee('<span class="preview-label">PREVIEW</span>', false);
         $response->assertSee('uchingu.site/images_pay/TZ.png', false);
     }
 
@@ -1323,6 +1325,8 @@ class PageControllerTest extends TestCase
         $response->assertSee('lockPreview', false);
         $response->assertSee('lockOverlay', false);
         $response->assertSee('setTimeout(lockPreview, 3000)', false);
+        $response->assertDontSee('Preview 3s', false);
+        $response->assertDontSee('Hakiki bure', false);
         $response->assertSee('Weka namba hapo chini kulipia na kupata full video', false);
     }
 

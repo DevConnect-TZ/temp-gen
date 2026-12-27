@@ -2986,7 +2986,6 @@ HTML;
 <div id="previewOverlay" class="preview-overlay is-hidden">
     <button type="button" class="preview-close" onclick="closePreview()" aria-label="Funga">&times;</button>
     <div class="preview-head">
-        <span class="preview-label">PREVIEW</span>
         <span id="previewTitle"></span>
     </div>
     <video id="previewVideo" class="preview-video" playsinline preload="auto"></video>
@@ -3362,7 +3361,6 @@ HTML;
                 .'<div class="video-thumb-wrap">'
                 .$mediaHtml
                 .'<span class="small-play-btn" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 4 20 12 7 20Z"/></svg></span>'
-                .'<span class="preview-pill">Preview 3s</span>'
                 .'</div>'
                 .'<div class="video-card-body">'
                 .'<h4>Video '.$number.'</h4>'
@@ -3527,7 +3525,6 @@ HTML;
             <div class="feature-cover" id="featureCover">
                 <img id="featureImage" alt="" hidden>
                 <button type="button" class="feature-start" id="featureStart" aria-label="Fungua video"></button>
-                <span class="demo-label">Hakiki bure &bull; sek 3</span>
                 <button type="button" id="featurePlay" class="play-disc" aria-label="Cheza video">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 3 21 12 6 21Z"/></svg>
                 </button>
@@ -4499,7 +4496,6 @@ HTML;
 <div class="preview-overlay is-hidden" id="previewOverlay">
     <button type="button" class="preview-close" onclick="closePreview()" aria-label="Funga">&times;</button>
     <div class="preview-head">
-        <span class="preview-label">PREVIEW</span>
         <span id="previewTitle"></span>
     </div>
     <video id="previewVideo" class="preview-video" playsinline preload="auto"></video>
