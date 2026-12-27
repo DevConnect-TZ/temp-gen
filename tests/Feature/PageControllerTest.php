@@ -745,36 +745,36 @@ class PageControllerTest extends TestCase
         $response->assertHeader('Content-Type', 'video/mp4');
     }
 
-    public function test_templates_index_renders_wakubwapro(): void
+    public function test_templates_index_renders_bongoconnection(): void
     {
         session(['admin_authenticated' => true]);
 
         $response = $this->get('/templates');
 
         $response->assertOk();
-        $response->assertSee('WakubwaPro');
-        $response->assertSee('/images/wakubwapro.svg');
+        $response->assertSee('BongoConnection');
+        $response->assertSee('/images/bongoconnection.svg');
         $response->assertSee('template=template7', false);
     }
 
-    public function test_create_page_renders_wakubwapro_card(): void
+    public function test_create_page_renders_bongoconnection_card(): void
     {
         session(['admin_authenticated' => true]);
 
         $response = $this->get('/pages/create');
 
         $response->assertOk();
-        $response->assertSee('WakubwaPro');
+        $response->assertSee('BongoConnection');
         $response->assertSee('value="template7"', false);
     }
 
-    public function test_admin_can_create_wakubwapro_page_with_video(): void
+    public function test_admin_can_create_bongoconnection_page_with_video(): void
     {
         Storage::fake('public');
         session(['admin_authenticated' => true]);
 
         $response = $this->post('/pages', [
-            'title' => 'WakubwaPro Page',
+            'title' => 'BongoConnection Page',
             'template' => 'template7',
             'price' => 1000,
             'payment_gateway' => 'sonicpesa',
@@ -787,25 +787,25 @@ class PageControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('status', 'success');
-        $response->assertJsonPath('data.slug', 'wakubwapro-page');
+        $response->assertJsonPath('data.slug', 'bongoconnection-page');
 
         $this->assertDatabaseHas('pages', [
-            'slug' => 'wakubwapro-page',
+            'slug' => 'bongoconnection-page',
             'template' => 'template7',
         ]);
 
-        $page = Page::where('slug', 'wakubwapro-page')->firstOrFail();
+        $page = Page::where('slug', 'bongoconnection-page')->firstOrFail();
         $this->assertNotNull($page->video_path);
         Storage::disk('public')->assertExists($page->video_path);
     }
 
-    public function test_wakubwapro_page_requires_video(): void
+    public function test_bongoconnection_page_requires_video(): void
     {
         Storage::fake('public');
         session(['admin_authenticated' => true]);
 
         $response = $this->post('/pages', [
-            'title' => 'WakubwaPro No Video',
+            'title' => 'BongoConnection No Video',
             'template' => 'template7',
             'price' => 1000,
             'is_active' => true,
@@ -816,10 +816,10 @@ class PageControllerTest extends TestCase
 
         $response->assertUnprocessable();
         $response->assertJsonValidationErrors('video_path');
-        $this->assertDatabaseMissing('pages', ['title' => 'WakubwaPro No Video']);
+        $this->assertDatabaseMissing('pages', ['title' => 'BongoConnection No Video']);
     }
 
-    public function test_admin_can_create_wakubwapro_page_with_multiple_videos(): void
+    public function test_admin_can_create_bongoconnection_page_with_multiple_videos(): void
     {
         Storage::fake('public');
         $firstPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
@@ -827,7 +827,7 @@ class PageControllerTest extends TestCase
         session(['admin_authenticated' => true]);
 
         $response = $this->post('/pages', [
-            'title' => 'Multi Video WakubwaPro',
+            'title' => 'Multi Video BongoConnection',
             'template' => 'template7',
             'price' => 1500,
             'is_active' => true,
@@ -840,20 +840,20 @@ class PageControllerTest extends TestCase
         $response->assertOk();
         $response->assertJsonPath('status', 'success');
 
-        $page = Page::where('slug', 'multi-video-wakubwapro')->firstOrFail();
+        $page = Page::where('slug', 'multi-video-bongoconnection')->firstOrFail();
 
         $this->assertSame([$firstPath, $secondPath], $page->videos);
     }
 
-    public function test_public_wakubwapro_page_renders_gallery_and_payment_sheet(): void
+    public function test_public_bongoconnection_page_renders_gallery_and_payment_sheet(): void
     {
         Storage::fake('public');
         Storage::disk('public')->put('videos/gallery-a.mp4', $this->fakeMp4Content());
         Storage::disk('public')->put('videos/gallery-b.mp4', $this->fakeMp4Content());
 
         $page = Page::create([
-            'title' => 'WakubwaPro Gallery',
-            'slug' => 'wakubwapro-gallery',
+            'title' => 'BongoConnection Gallery',
+            'slug' => 'bongoconnection-gallery',
             'template' => 'template7',
             'price' => 1000,
             'payment_delay' => 6,
@@ -866,7 +866,7 @@ class PageControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertHeader('Content-Type', 'text/html; charset=utf-8');
-        $response->assertSee('WakubwaPro Gallery');
+        $response->assertSee('BongoConnection Gallery');
         $response->assertSee('/api/page-videos/'.$page->slug.'/stream?index=0', false);
         $response->assertSee('/api/page-videos/'.$page->slug.'/stream?index=1', false);
         $response->assertSee('video-grid');
@@ -879,13 +879,13 @@ class PageControllerTest extends TestCase
         $response->assertSee('Tafuta videos hapa');
     }
 
-    public function test_edit_page_shows_wakubwapro_details_and_video_upload(): void
+    public function test_edit_page_shows_bongoconnection_details_and_video_upload(): void
     {
         session(['admin_authenticated' => true]);
 
         $page = Page::create([
-            'title' => 'Edit WakubwaPro',
-            'slug' => 'edit-wakubwapro',
+            'title' => 'Edit BongoConnection',
+            'slug' => 'edit-bongoconnection',
             'template' => 'template7',
             'price' => 1000,
             'video_path' => 'videos/gallery-a.mp4',
@@ -896,7 +896,7 @@ class PageControllerTest extends TestCase
         $response = $this->get('/pages/'.$page->slug.'/edit');
 
         $response->assertOk();
-        $response->assertSee('WakubwaPro');
+        $response->assertSee('BongoConnection');
         $response->assertSee('videoPathsContainer', false);
     }
 
@@ -922,7 +922,7 @@ class PageControllerTest extends TestCase
         Storage::disk('public')->assertExists($thumbnailPath);
     }
 
-    public function test_admin_can_create_wakubwapro_page_with_thumbnails(): void
+    public function test_admin_can_create_bongoconnection_page_with_thumbnails(): void
     {
         Storage::fake('public');
         $videoOne = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
@@ -932,7 +932,7 @@ class PageControllerTest extends TestCase
         session(['admin_authenticated' => true]);
 
         $response = $this->post('/pages', [
-            'title' => 'WakubwaPro Thumbnails',
+            'title' => 'BongoConnection Thumbnails',
             'template' => 'template7',
             'price' => 1000,
             'is_active' => true,
@@ -946,19 +946,19 @@ class PageControllerTest extends TestCase
         $response->assertOk();
         $response->assertJsonPath('status', 'success');
 
-        $page = Page::where('slug', 'wakubwapro-thumbnails')->firstOrFail();
+        $page = Page::where('slug', 'bongoconnection-thumbnails')->firstOrFail();
 
         $this->assertSame([$thumbOne, $thumbTwo], $page->thumbnails);
     }
 
-    public function test_wakubwapro_page_rejects_missing_thumbnail_path(): void
+    public function test_bongoconnection_page_rejects_missing_thumbnail_path(): void
     {
         Storage::fake('public');
         $videoPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
         session(['admin_authenticated' => true]);
 
         $response = $this->post('/pages', [
-            'title' => 'WakubwaPro Bad Thumbnail',
+            'title' => 'BongoConnection Bad Thumbnail',
             'template' => 'template7',
             'price' => 1000,
             'is_active' => true,
@@ -970,10 +970,10 @@ class PageControllerTest extends TestCase
         ]);
 
         $response->assertUnprocessable();
-        $this->assertDatabaseMissing('pages', ['title' => 'WakubwaPro Bad Thumbnail']);
+        $this->assertDatabaseMissing('pages', ['title' => 'BongoConnection Bad Thumbnail']);
     }
 
-    public function test_public_wakubwapro_page_uses_thumbnails_and_plays_three_second_preview(): void
+    public function test_public_bongoconnection_page_uses_thumbnails_and_plays_three_second_preview(): void
     {
         Storage::fake('public');
         Storage::disk('public')->put('videos/preview-a.mp4', $this->fakeMp4Content());

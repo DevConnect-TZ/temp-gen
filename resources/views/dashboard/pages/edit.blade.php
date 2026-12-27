@@ -69,7 +69,7 @@
             @elseif($page->template === 'template6')
                 <img src="/images/reel.png" alt="Reel Template" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'">
             @elseif($page->template === 'template7')
-                <img src="/images/wakubwapro.svg" alt="WakubwaPro Template" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'">
+                <img src="/images/bongoconnection.svg" alt="BongoConnection Template" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'">
             @else
                 <div class="text-center">
                         <svg class="w-12 h-12 text-indigo-400 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -98,7 +98,7 @@
                 @elseif($page->template === 'template6')
                     Reel Template
                 @elseif($page->template === 'template7')
-                    WakubwaPro
+                    BongoConnection
                 @else
                     Custom Template
                 @endif

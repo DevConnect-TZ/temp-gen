@@ -162,7 +162,7 @@ Route::middleware(['auth.custom'])->group(function () {
             ['id' => 'template4', 'name' => 'template4', 'cover' => '/images/template4.png'],
             ['id' => 'template5', 'name' => 'template5', 'cover' => '/images/tiktoklive.png'],
             ['id' => 'template6', 'name' => 'template6', 'cover' => '/images/reel.png'],
-            ['id' => 'template7', 'name' => 'template7', 'title' => 'WakubwaPro', 'cover' => '/images/wakubwapro.svg'],
+            ['id' => 'template7', 'name' => 'template7', 'title' => 'BongoConnection', 'cover' => '/images/bongoconnection.svg'],
         ];
 
         return view('dashboard.templates.index', ['templates' => $templates]);

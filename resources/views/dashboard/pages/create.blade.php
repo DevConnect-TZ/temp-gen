@@ -205,17 +205,17 @@
             </label>
 
 
-            <!-- Template 7: WakubwaPro -->
+            <!-- Template 7: BongoConnection -->
             <label class="cursor-pointer group">
                 <input type="radio" name="template" value="template7" class="hidden template-radio" data-is-preset="false" {{ old('template') === 'template7' ? 'checked' : '' }}>
                 <div class="template-card border-2 border-gray-300 rounded-lg overflow-hidden transition hover:border-indigo-400 group-hover:shadow-lg">
                     <div class="h-40 bg-gray-900 overflow-hidden flex items-center justify-center">
-                        <img src="/images/wakubwapro.svg" alt="WakubwaPro Template Preview" class="w-full h-full object-cover" onerror="this.parentElement.innerHTML='<svg class=\"w-12 h-12 text-gray-400\" fill=\"none\" stroke=\"currentColor\" viewBox=\"0 0 24 24\"><path stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M4 6h16M4 12h16M4 18h16\"/></svg>'">
+                        <img src="/images/bongoconnection.svg" alt="BongoConnection Template Preview" class="w-full h-full object-cover" onerror="this.parentElement.innerHTML='<svg class=\"w-12 h-12 text-gray-400\" fill=\"none\" stroke=\"currentColor\" viewBox=\"0 0 24 24\"><path stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M4 6h16M4 12h16M4 18h16\"/></svg>'">
                     </div>
                     <div class="p-4 bg-white">
                         <div class="flex items-start justify-between">
                             <div>
-                                <p class="font-medium text-gray-900">WakubwaPro</p>
+                                <p class="font-medium text-gray-900">BongoConnection</p>
                                 <p class="text-xs text-gray-600 mt-1">Video gallery with search &amp; lock</p>
                             </div>
                             <div class="template-check hidden">

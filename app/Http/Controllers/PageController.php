@@ -280,9 +280,9 @@ class PageController extends Controller
             return $this->serveReelPage($page);
         }
 
-        // Handle WakubwaPro gallery pages with video uploads
+        // Handle BongoConnection gallery pages with video uploads
         if ($page->template === 'template7') {
-            return $this->serveWakubwaProPage($page);
+            return $this->serveBongoConnectionPage($page);
         }
 
         // Handle preset templates
@@ -2781,10 +2781,10 @@ HTML;
     }
 
     /**
-     * Serve the WakubwaPro video gallery page with uploaded videos, search,
+     * Serve the BongoConnection video gallery page with uploaded videos, search,
      * pagination and a bottom-sheet payment flow.
      */
-    private function serveWakubwaProPage(Page $page)
+    private function serveBongoConnectionPage(Page $page)
     {
         $videos = collect($page->videos ?: [])->filter();
         if ($videos->isEmpty() && $page->video_path) {
