@@ -26,6 +26,13 @@ class PageControllerTest extends TestCase
         return UploadedFile::fake()->createWithContent('video.mp4', $this->fakeMp4Content());
     }
 
+    private function fakePngUpload(string $name = 'thumb.png'): UploadedFile
+    {
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lYQ5SAAAAABJRU5ErkJggg==');
+
+        return UploadedFile::fake()->createWithContent($name, $png);
+    }
+
     public function test_admin_can_create_page_with_template4(): void
     {
         PaymentGateway::create([
@@ -736,5 +743,307 @@ class PageControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertHeader('Content-Type', 'video/mp4');
+    }
+
+    public function test_templates_index_renders_wakubwapro(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $response = $this->get('/templates');
+
+        $response->assertOk();
+        $response->assertSee('WakubwaPro');
+        $response->assertSee('/images/wakubwapro.svg');
+        $response->assertSee('template=template7', false);
+    }
+
+    public function test_create_page_renders_wakubwapro_card(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $response = $this->get('/pages/create');
+
+        $response->assertOk();
+        $response->assertSee('WakubwaPro');
+        $response->assertSee('value="template7"', false);
+    }
+
+    public function test_admin_can_create_wakubwapro_page_with_video(): void
+    {
+        Storage::fake('public');
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post('/pages', [
+            'title' => 'WakubwaPro Page',
+            'template' => 'template7',
+            'price' => 1000,
+            'payment_gateway' => 'sonicpesa',
+            'is_active' => true,
+            'video' => $this->fakeMp4Upload(),
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('status', 'success');
+        $response->assertJsonPath('data.slug', 'wakubwapro-page');
+
+        $this->assertDatabaseHas('pages', [
+            'slug' => 'wakubwapro-page',
+            'template' => 'template7',
+        ]);
+
+        $page = Page::where('slug', 'wakubwapro-page')->firstOrFail();
+        $this->assertNotNull($page->video_path);
+        Storage::disk('public')->assertExists($page->video_path);
+    }
+
+    public function test_wakubwapro_page_requires_video(): void
+    {
+        Storage::fake('public');
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post('/pages', [
+            'title' => 'WakubwaPro No Video',
+            'template' => 'template7',
+            'price' => 1000,
+            'is_active' => true,
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertUnprocessable();
+        $response->assertJsonValidationErrors('video_path');
+        $this->assertDatabaseMissing('pages', ['title' => 'WakubwaPro No Video']);
+    }
+
+    public function test_admin_can_create_wakubwapro_page_with_multiple_videos(): void
+    {
+        Storage::fake('public');
+        $firstPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $secondPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post('/pages', [
+            'title' => 'Multi Video WakubwaPro',
+            'template' => 'template7',
+            'price' => 1500,
+            'is_active' => true,
+            'video_paths' => json_encode([$firstPath, $secondPath]),
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('status', 'success');
+
+        $page = Page::where('slug', 'multi-video-wakubwapro')->firstOrFail();
+
+        $this->assertSame([$firstPath, $secondPath], $page->videos);
+    }
+
+    public function test_public_wakubwapro_page_renders_gallery_and_payment_sheet(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('videos/gallery-a.mp4', $this->fakeMp4Content());
+        Storage::disk('public')->put('videos/gallery-b.mp4', $this->fakeMp4Content());
+
+        $page = Page::create([
+            'title' => 'WakubwaPro Gallery',
+            'slug' => 'wakubwapro-gallery',
+            'template' => 'template7',
+            'price' => 1000,
+            'payment_delay' => 6,
+            'video_path' => 'videos/gallery-a.mp4',
+            'videos' => ['videos/gallery-a.mp4', 'videos/gallery-b.mp4'],
+            'is_active' => true,
+        ]);
+
+        $response = $this->get('/'.$page->slug);
+
+        $response->assertOk();
+        $response->assertHeader('Content-Type', 'text/html; charset=utf-8');
+        $response->assertSee('WakubwaPro Gallery');
+        $response->assertSee('/api/page-videos/'.$page->slug.'/stream?index=0', false);
+        $response->assertSee('/api/page-videos/'.$page->slug.'/stream?index=1', false);
+        $response->assertSee('video-grid');
+        $response->assertSee('Pata Uhuru Kamili!');
+        $response->assertSee('LIPA SASA');
+        $response->assertSee('/api/payments/create-order');
+        $response->assertSee('/api/payments/check-status');
+        $response->assertSee('openSheet();', false);
+        $response->assertSee('}, 6000);', false);
+        $response->assertSee('Tafuta videos hapa');
+    }
+
+    public function test_edit_page_shows_wakubwapro_details_and_video_upload(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $page = Page::create([
+            'title' => 'Edit WakubwaPro',
+            'slug' => 'edit-wakubwapro',
+            'template' => 'template7',
+            'price' => 1000,
+            'video_path' => 'videos/gallery-a.mp4',
+            'videos' => ['videos/gallery-a.mp4'],
+            'is_active' => true,
+        ]);
+
+        $response = $this->get('/pages/'.$page->slug.'/edit');
+
+        $response->assertOk();
+        $response->assertSee('WakubwaPro');
+        $response->assertSee('videoPathsContainer', false);
+    }
+
+    public function test_upload_thumbnail_endpoint_returns_stored_path(): void
+    {
+        Storage::fake('public');
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post('/pages/upload-thumbnail', [
+            'thumbnail' => $this->fakePngUpload(),
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('status', 'success');
+
+        $thumbnailPath = $response->json('data.thumbnail_path');
+
+        $this->assertIsString($thumbnailPath);
+        $this->assertStringStartsWith('thumbnails/', $thumbnailPath);
+        Storage::disk('public')->assertExists($thumbnailPath);
+    }
+
+    public function test_admin_can_create_wakubwapro_page_with_thumbnails(): void
+    {
+        Storage::fake('public');
+        $videoOne = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $videoTwo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $thumbOne = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('one.png'));
+        $thumbTwo = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('two.png'));
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post('/pages', [
+            'title' => 'WakubwaPro Thumbnails',
+            'template' => 'template7',
+            'price' => 1000,
+            'is_active' => true,
+            'video_paths' => json_encode([$videoOne, $videoTwo]),
+            'thumbnails' => json_encode([$thumbOne, $thumbTwo]),
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('status', 'success');
+
+        $page = Page::where('slug', 'wakubwapro-thumbnails')->firstOrFail();
+
+        $this->assertSame([$thumbOne, $thumbTwo], $page->thumbnails);
+    }
+
+    public function test_wakubwapro_page_rejects_missing_thumbnail_path(): void
+    {
+        Storage::fake('public');
+        $videoPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post('/pages', [
+            'title' => 'WakubwaPro Bad Thumbnail',
+            'template' => 'template7',
+            'price' => 1000,
+            'is_active' => true,
+            'video_paths' => json_encode([$videoPath]),
+            'thumbnails' => json_encode(['thumbnails/missing.png']),
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertUnprocessable();
+        $this->assertDatabaseMissing('pages', ['title' => 'WakubwaPro Bad Thumbnail']);
+    }
+
+    public function test_public_wakubwapro_page_uses_thumbnails_and_plays_three_second_preview(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('videos/preview-a.mp4', $this->fakeMp4Content());
+        Storage::disk('public')->put('thumbnails/preview-a.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lYQ5SAAAAABJRU5ErkJggg=='));
+
+        $page = Page::create([
+            'title' => 'Preview Gallery',
+            'slug' => 'preview-gallery',
+            'template' => 'template7',
+            'price' => 1000,
+            'video_path' => 'videos/preview-a.mp4',
+            'videos' => ['videos/preview-a.mp4'],
+            'thumbnails' => ['thumbnails/preview-a.png'],
+            'is_active' => true,
+        ]);
+
+        $response = $this->get('/'.$page->slug);
+
+        $response->assertOk();
+        $response->assertSee('/api/page-thumbnails/'.$page->slug.'/0', false);
+        $response->assertSee('poster="', false);
+        $response->assertSee('previewVideo', false);
+        $response->assertSee('previewOverlay', false);
+        $response->assertSee('startPreview', false);
+        $response->assertSee('3000', false);
+        $response->assertSee('finishPreview', false);
+    }
+
+    public function test_thumbnail_stream_serves_uploaded_image(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('thumbnails/stream.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lYQ5SAAAAABJRU5ErkJggg=='));
+
+        $page = Page::create([
+            'title' => 'Thumbnail Stream',
+            'slug' => 'thumbnail-stream',
+            'template' => 'template7',
+            'price' => 1000,
+            'video_path' => 'videos/a.mp4',
+            'videos' => ['videos/a.mp4'],
+            'thumbnails' => ['thumbnails/stream.png'],
+            'is_active' => true,
+        ]);
+
+        $response = $this->get('/api/page-thumbnails/'.$page->slug.'/0');
+
+        $response->assertOk();
+        $response->assertHeader('Content-Type', 'image/png');
+    }
+
+    public function test_edit_page_renders_thumbnails_container(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $page = Page::create([
+            'title' => 'Edit Thumbnails',
+            'slug' => 'edit-thumbnails',
+            'template' => 'template7',
+            'price' => 1000,
+            'video_path' => 'videos/a.mp4',
+            'videos' => ['videos/a.mp4'],
+            'thumbnails' => ['thumbnails/a.png'],
+            'is_active' => true,
+        ]);
+
+        $response = $this->get('/pages/'.$page->slug.'/edit');
+
+        $response->assertOk();
+        $response->assertSee('thumbnailsContainer', false);
+        $response->assertSee('upload-thumbnail', false);
+        $response->assertSee('videoList', false);
     }
 }
