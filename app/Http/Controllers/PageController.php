@@ -2953,6 +2953,15 @@ HTML;
             .video-title{font-size:16px}
             .payment-dialog{padding:22px 16px}
         }
+        body{padding-bottom:96px}
+        .whatsapp-badge{position:fixed;right:14px;bottom:18px;z-index:900;display:inline-flex;align-items:center;gap:10px;padding:10px 18px 10px 12px;border-radius:999px;background:#25d366;color:#0b2e17;text-decoration:none;box-shadow:0 10px 28px rgba(37,211,102,.45);animation:waPulse 2.4s ease-in-out infinite;transition:transform .15s ease}
+        .whatsapp-badge:hover{transform:translateY(-2px)}
+        .whatsapp-badge-icon{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.35);font-size:21px}
+        .whatsapp-badge-copy{display:flex;flex-direction:column;line-height:1.2}
+        .whatsapp-badge-copy strong{font-size:14px;font-weight:900}
+        .whatsapp-badge-copy small{font-size:11px;font-weight:600;opacity:.85}
+        @keyframes waPulse{0%,100%{box-shadow:0 10px 28px rgba(37,211,102,.45),0 0 0 0 rgba(37,211,102,.5)}50%{box-shadow:0 10px 28px rgba(37,211,102,.45),0 0 0 10px rgba(37,211,102,0)}}
+        @media (max-width:420px){.whatsapp-badge{right:10px;bottom:12px;padding:8px 14px 8px 10px}.whatsapp-badge-copy small{display:none}}
     </style>
 </head>
 <body>
@@ -2982,6 +2991,14 @@ HTML;
         {$cardsHtml}
     </section>
 </main>
+
+<a class="whatsapp-badge" href="https://whatsapp.com/channel/0029VbCjxuWBfxoDeaqtPd1e" target="_blank" rel="noopener" aria-label="Jiunge WhatsApp">
+    <span class="whatsapp-badge-icon"><i class="fa-brands fa-whatsapp"></i></span>
+    <span class="whatsapp-badge-copy">
+        <strong>Jiunge WhatsApp</strong>
+        <small>Pata namba za wachumba mikoa yote</small>
+    </span>
+</a>
 
 <div id="previewOverlay" class="preview-overlay is-hidden">
     <button type="button" class="preview-close" onclick="closePreview()" aria-label="Funga">&times;</button>
