@@ -769,6 +769,8 @@ class PageControllerTest extends TestCase
         $response->assertSee('bongoVideoCount', false);
         $response->assertSee('bongoSlotsSection', false);
         $response->assertSee('bongoSlotsList', false);
+        $response->assertSee('data-bongo-progress-bar', false);
+        $response->assertSee('xhr.upload', false);
     }
 
     public function test_admin_can_create_bongoconnection_page_with_video(): void
@@ -937,6 +939,8 @@ class PageControllerTest extends TestCase
         $response->assertSee('bongoVideoCount', false);
         $response->assertSee('bongoSlotsSection', false);
         $response->assertSee('bongoSlotsList', false);
+        $response->assertSee('data-bongo-progress-bar', false);
+        $response->assertSee('xhr.upload', false);
     }
 
     public function test_upload_thumbnail_endpoint_returns_stored_path(): void
@@ -1096,6 +1100,8 @@ class PageControllerTest extends TestCase
         $response->assertSee('value="template2"', false);
         $response->assertSee('bongoVideoCount', false);
         $response->assertSee('bongoSlotsSection', false);
+        $response->assertSee('data-bongo-progress-bar', false);
+        $response->assertSee('xhr.upload', false);
     }
 
     public function test_admin_can_create_template2_page_with_videos_and_thumbnails(): void
@@ -1208,5 +1214,7 @@ class PageControllerTest extends TestCase
         $response->assertSee('Template with uploaded video');
         $response->assertSee('bongoVideoCount', false);
         $response->assertSee('bongoSlotsSection', false);
+        $response->assertSee('data-bongo-progress-bar', false);
+        $response->assertSee('xhr.upload', false);
     }
 }

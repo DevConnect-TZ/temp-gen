@@ -808,6 +808,29 @@
                 : slot.videoError || (slot.videoPath ? '✓ Video ready' : 'Video required');
             videoGroup.append(videoLabel, videoInput, videoStatus);
 
+            const progressWrap = document.createElement('div');
+            progressWrap.className = 'mt-2' + (slot.videoUploading ? '' : ' hidden');
+            progressWrap.setAttribute('data-bongo-progress', String(index));
+
+            const progressMeta = document.createElement('div');
+            progressMeta.className = 'flex items-center justify-between text-[10px] font-semibold text-gray-600';
+            const progressLabel = document.createElement('span');
+            progressLabel.textContent = 'Uploading video...';
+            const progressText = document.createElement('span');
+            progressText.setAttribute('data-bongo-progress-text', '');
+            progressText.textContent = (slot.videoProgress || 0) + '%';
+            progressMeta.append(progressLabel, progressText);
+
+            const progressTrack = document.createElement('div');
+            progressTrack.className = 'w-full bg-gray-200 rounded-full h-1.5 mt-1 overflow-hidden';
+            const progressBar = document.createElement('div');
+            progressBar.className = 'bg-indigo-600 h-1.5 rounded-full transition-all duration-150';
+            progressBar.setAttribute('data-bongo-progress-bar', '');
+            progressBar.style.width = (slot.videoProgress || 0) + '%';
+            progressTrack.appendChild(progressBar);
+            progressWrap.append(progressMeta, progressTrack);
+            videoGroup.appendChild(progressWrap);
+
             const thumbnailGroup = document.createElement('div');
             const thumbnailLabel = document.createElement('label');
             thumbnailLabel.className = 'block text-xs font-medium text-gray-700 mb-1';
@@ -835,6 +858,26 @@
         });
     }
 
+    function updateBongoSlotProgress(index) {
+        if (!bongoSlotsList) {
+            return;
+        }
+        const slot = bongoSlots[index];
+        const wrap = bongoSlotsList.querySelector('[data-bongo-progress="' + index + '"]');
+        if (!slot || !wrap) {
+            return;
+        }
+        const percent = Math.max(0, Math.min(100, slot.videoProgress || 0));
+        const bar = wrap.querySelector('[data-bongo-progress-bar]');
+        const text = wrap.querySelector('[data-bongo-progress-text]');
+        if (bar) {
+            bar.style.width = percent + '%';
+        }
+        if (text) {
+            text.textContent = percent + '%';
+        }
+    }
+
     async function handleBongoVideoSelected(index, file) {
         const slot = bongoSlots[index];
         if (!slot) {
@@ -858,19 +901,25 @@
         }
 
         slot.videoUploading = true;
+        slot.videoProgress = 0;
         renderBongoSlots();
 
         try {
             const playable = await verifyVideoIsPlayable(file);
             if (!playable.ok) {
                 slot.videoUploading = false;
+                slot.videoProgress = 0;
                 slot.videoError = playable.error || 'This video could not be played. Please select another video.';
                 renderBongoSlots();
                 return;
             }
 
-            const path = await uploadBongoFile(uploadVideoUrl, 'video', file);
+            const path = await uploadBongoFile(uploadVideoUrl, 'video', file, (percent) => {
+                slot.videoProgress = percent;
+                updateBongoSlotProgress(index);
+            });
             slot.videoUploading = false;
+            slot.videoProgress = 0;
             slot.videoPath = path;
             slot.thumbnailPath = null;
             setBongoError('');
@@ -878,6 +927,7 @@
             renderBongoSlots();
         } catch (error) {
             slot.videoUploading = false;
+            slot.videoProgress = 0;
             slot.videoError = error?.message || 'Video upload failed.';
             renderBongoSlots();
         }
@@ -921,7 +971,7 @@
         }
     }
 
-    function uploadBongoFile(url, fieldName, file) {
+    function uploadBongoFile(url, fieldName, file, onProgress) {
         return new Promise((resolve, reject) => {
             const csrfToken = pageForm.querySelector('input[name="_token"]').value;
             const formData = new FormData();
@@ -934,6 +984,14 @@
             xhr.setRequestHeader('Accept', 'application/json');
             xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
             xhr.setRequestHeader('X-CSRF-TOKEN', csrfToken);
+
+            if (typeof onProgress === 'function') {
+                xhr.upload.addEventListener('progress', (event) => {
+                    if (event.lengthComputable && event.total > 0) {
+                        onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+                    }
+                });
+            }
 
             const finish = () => {
                 bongoUploadsInProgress = Math.max(0, bongoUploadsInProgress - 1);
