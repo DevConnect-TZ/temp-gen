@@ -163,6 +163,7 @@ Route::middleware(['auth.custom'])->group(function () {
             ['id' => 'template5', 'name' => 'template5', 'cover' => '/images/tiktoklive.png'],
             ['id' => 'template6', 'name' => 'template6', 'cover' => '/images/reel.png'],
             ['id' => 'template7', 'name' => 'template7', 'title' => 'BongoConnection', 'cover' => '/images/bongoconnection.svg'],
+            ['id' => 'template8', 'name' => 'template8', 'title' => 'Video Zetu', 'cover' => '/images/videozetu.svg'],
         ];
 
         return view('dashboard.templates.index', ['templates' => $templates]);

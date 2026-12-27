@@ -70,6 +70,8 @@
                 <img src="/images/reel.png" alt="Reel Template" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'">
             @elseif($page->template === 'template7')
                 <img src="/images/bongoconnection.svg" alt="BongoConnection Template" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'">
+            @elseif($page->template === 'template8')
+                <img src="/images/videozetu.svg" alt="Video Zetu Template" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'">
             @else
                 <div class="text-center">
                         <svg class="w-12 h-12 text-indigo-400 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -99,12 +101,14 @@
                     Reel Template
                 @elseif($page->template === 'template7')
                     BongoConnection
+                @elseif($page->template === 'template8')
+                    Video Zetu
                 @else
                     Custom Template
                 @endif
             </p>
             <p class="text-xs text-gray-600 mt-2">
-                @if(in_array($page->template, ['custom', 'template2', 'template5', 'template6', 'template7'], true))
+                @if(in_array($page->template, ['custom', 'template5', 'template6', 'template7', 'template8'], true))
                     Template with uploaded video
                 @else
                     Pre-built template (cannot be changed)
@@ -114,7 +118,7 @@
     </div>
 
     <!-- Video Upload Section (only for custom/tiktok template) -->
-    @if(in_array($page->template, ['custom', 'template2', 'template5', 'template6', 'template7'], true))
+    @if(in_array($page->template, ['custom', 'template5', 'template6', 'template7', 'template8'], true))
     <div id="videoSection" class="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
         <h2 class="text-lg font-bold text-gray-900 mb-6">Background Video</h2>
 
@@ -132,7 +136,7 @@
         <!-- Drag & Drop Area -->
         <div
             id="dragDropZone"
-            class="border-2 border-dashed border-gray-300 rounded-lg p-12 text-center hover:border-indigo-500 hover:bg-indigo-50 transition cursor-pointer {{ in_array($page->template, ['template2', 'template7'], true) ? 'hidden' : '' }}"
+            class="border-2 border-dashed border-gray-300 rounded-lg p-12 text-center hover:border-indigo-500 hover:bg-indigo-50 transition cursor-pointer {{ in_array($page->template, ['template7', 'template8'], true) ? 'hidden' : '' }}"
         >
             <input type="file" id="videoFile" name="video" accept="video/*" multiple class="hidden">
 
@@ -182,9 +186,9 @@
             </div>
         </div>
 
-        <div id="videoList" class="mt-4 hidden space-y-3 {{ in_array($page->template, ['template2', 'template7'], true) ? 'hidden' : '' }}"></div>
+        <div id="videoList" class="mt-4 hidden space-y-3 {{ in_array($page->template, ['template7', 'template8'], true) ? 'hidden' : '' }}"></div>
 
-        @if(in_array($page->template, ['template2', 'template7'], true))
+        @if(in_array($page->template, ['template7', 'template8'], true))
         <div id="bongoSlotsSection" class="mt-4">
             <div class="mb-4">
                 <label for="bongoVideoCount" class="block text-sm font-medium text-gray-900 mb-2">Number of videos</label>
@@ -329,7 +333,7 @@
     const dragDropZone = document.getElementById('dragDropZone');
     const videoFile = document.getElementById('videoFile');
 
-    @if(in_array($page->template, ['custom', 'template2', 'template5', 'template6', 'template7'], true))
+    @if(in_array($page->template, ['custom', 'template5', 'template6', 'template7', 'template8'], true))
     const videoDetails = document.getElementById('videoDetails');
     const videoFileName = document.getElementById('videoFileName');
     const videoFileSize = document.getElementById('videoFileSize');
@@ -353,7 +357,7 @@
     const pageVideoPath = @json($page->video_path ?? '');
     const initialVideoPaths = @json($page->videos ?? []);
     const initialThumbnails = @json($page->thumbnails ?? []);
-    const isBongoTemplate = {{ in_array($page->template, ['template2', 'template7'], true) ? 'true' : 'false' }};
+    const isBongoTemplate = {{ in_array($page->template, ['template7', 'template8'], true) ? 'true' : 'false' }};
     const bongoSlotsSection = document.getElementById('bongoSlotsSection');
     const bongoVideoCount = document.getElementById('bongoVideoCount');
     const bongoSlotsList = document.getElementById('bongoSlotsList');

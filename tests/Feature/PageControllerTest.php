@@ -1090,21 +1090,21 @@ class PageControllerTest extends TestCase
         $response->assertSee('videoList', false);
     }
 
-    public function test_create_page_renders_template2_slot_upload_fields(): void
+    public function test_create_page_renders_template8_slot_upload_fields(): void
     {
         session(['admin_authenticated' => true]);
 
         $response = $this->get('/pages/create');
 
         $response->assertOk();
-        $response->assertSee('value="template2"', false);
+        $response->assertSee('value="template8"', false);
         $response->assertSee('bongoVideoCount', false);
         $response->assertSee('bongoSlotsSection', false);
         $response->assertSee('data-bongo-progress-bar', false);
         $response->assertSee('xhr.upload', false);
     }
 
-    public function test_admin_can_create_template2_page_with_videos_and_thumbnails(): void
+    public function test_admin_can_create_template8_page_with_videos_and_thumbnails(): void
     {
         Storage::fake('public');
         $videoOne = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
@@ -1115,7 +1115,7 @@ class PageControllerTest extends TestCase
 
         $response = $this->post('/pages', [
             'title' => 'Video Zetu',
-            'template' => 'template2',
+            'template' => 'template8',
             'price' => 1000,
             'is_active' => true,
             'video_paths' => json_encode([$videoOne, $videoTwo]),
@@ -1129,12 +1129,12 @@ class PageControllerTest extends TestCase
         $response->assertJsonPath('status', 'success');
 
         $page = Page::where('slug', 'video-zetu')->firstOrFail();
-        $this->assertSame('template2', $page->template);
+        $this->assertSame('template8', $page->template);
         $this->assertSame([$videoOne, $videoTwo], $page->videos);
         $this->assertSame([$thumbOne, $thumbTwo], $page->thumbnails);
     }
 
-    public function test_template2_page_requires_thumbnail_for_every_video(): void
+    public function test_template8_page_requires_thumbnail_for_every_video(): void
     {
         Storage::fake('public');
         $firstVideo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
@@ -1143,8 +1143,8 @@ class PageControllerTest extends TestCase
         session(['admin_authenticated' => true]);
 
         $response = $this->post('/pages', [
-            'title' => 'Template Two Missing Thumbnail',
-            'template' => 'template2',
+            'title' => 'Template Eight Missing Thumbnail',
+            'template' => 'template8',
             'price' => 1000,
             'is_active' => true,
             'video_paths' => json_encode([$firstVideo, $secondVideo]),
@@ -1156,10 +1156,10 @@ class PageControllerTest extends TestCase
 
         $response->assertUnprocessable();
         $response->assertJsonPath('status', 'error');
-        $this->assertDatabaseMissing('pages', ['title' => 'Template Two Missing Thumbnail']);
+        $this->assertDatabaseMissing('pages', ['title' => 'Template Eight Missing Thumbnail']);
     }
 
-    public function test_public_template2_page_renders_gallery_and_payment_modal(): void
+    public function test_public_template8_page_renders_gallery_and_payment_modal(): void
     {
         Storage::fake('public');
         Storage::disk('public')->put('videos/zetu-a.mp4', $this->fakeMp4Content());
@@ -1168,7 +1168,7 @@ class PageControllerTest extends TestCase
         $page = Page::create([
             'title' => 'Video Zetu Gallery',
             'slug' => 'video-zetu-gallery',
-            'template' => 'template2',
+            'template' => 'template8',
             'price' => 1000,
             'video_path' => 'videos/zetu-a.mp4',
             'videos' => ['videos/zetu-a.mp4'],
@@ -1193,14 +1193,14 @@ class PageControllerTest extends TestCase
         $response->assertSee('uchingu.site/images_pay/TZ.png', false);
     }
 
-    public function test_edit_page_shows_template2_slot_upload_fields(): void
+    public function test_edit_page_shows_template8_slot_upload_fields(): void
     {
         session(['admin_authenticated' => true]);
 
         $page = Page::create([
-            'title' => 'Edit Template Two',
+            'title' => 'Edit Template Eight',
             'slug' => 'edit-template-two',
-            'template' => 'template2',
+            'template' => 'template8',
             'price' => 1000,
             'video_path' => 'videos/a.mp4',
             'videos' => ['videos/a.mp4'],

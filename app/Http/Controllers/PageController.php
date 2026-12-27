@@ -38,14 +38,14 @@ class PageController extends Controller
         // Validate based on template type
         $rules = [
             'title' => 'required|string|max:255',
-            'template' => 'required|in:template1,template2,template3,template4,template5,template6,template7,custom',
+            'template' => 'required|in:template1,template2,template3,template4,template5,template6,template7,template8,custom',
             'account_name' => 'nullable|required_if:template,template5|string|max:255',
             'price' => 'nullable|numeric|min:0',
             'payment_gateway' => 'nullable|string|in:sonicpesa,snippe,fastlipa,mobilipa,pesalink',
             'pesalink_account_id' => 'nullable|required_if:payment_gateway,pesalink|exists:pesa_link_accounts,id',
             'payment_delay' => 'nullable|integer|min:0',
         ];
-        if (in_array($request->input('template'), ['custom', 'template2', 'template5', 'template6', 'template7'], true)) {
+        if (in_array($request->input('template'), ['custom', 'template5', 'template6', 'template7', 'template8'], true)) {
             $rules['video'] = 'nullable|file|mimes:mp4,webm,ogv|max:512000'; // 500MB
             $rules['video_path'] = ['required_without_all:video,video_paths', 'nullable', 'string', 'regex:/^videos\/[a-zA-Z0-9_.-]+\.(mp4|webm|ogv)$/'];
             $rules['video_paths'] = ['nullable', 'string', 'json'];
@@ -68,7 +68,7 @@ class PageController extends Controller
         $validated['is_active'] = $request->has('is_active');
 
         // Handle video for custom/tiktok/reel templates (immediate upload or fallback direct file)
-        if (in_array($request->input('template'), ['custom', 'template2', 'template5', 'template6', 'template7'], true)) {
+        if (in_array($request->input('template'), ['custom', 'template5', 'template6', 'template7', 'template8'], true)) {
             // Reel pages support multiple videos via a JSON list of stored paths
             $videoPaths = json_decode((string) $request->input('video_paths', ''), true);
 
@@ -105,7 +105,7 @@ class PageController extends Controller
                     $validated['thumbnails'] = $thumbnailPaths;
                 }
 
-                if (in_array($request->input('template'), ['template2', 'template7'], true)) {
+                if (in_array($request->input('template'), ['template7', 'template8'], true)) {
                     $thumbnails = $validated['thumbnails'] ?? [];
                     $providedThumbnails = collect($thumbnails)->filter(fn ($thumbnail) => is_string($thumbnail) && $thumbnail !== '');
 
@@ -179,7 +179,7 @@ class PageController extends Controller
         ];
 
         // Only validate video if custom/tiktok/reel template
-        if (in_array($page->template, ['custom', 'template2', 'template5', 'template6', 'template7'], true)) {
+        if (in_array($page->template, ['custom', 'template5', 'template6', 'template7', 'template8'], true)) {
             $rules['video'] = 'nullable|file|mimes:mp4,webm,ogv|max:512000'; // 500MB
             $rules['video_path'] = ['nullable', 'string', 'regex:/^videos\/[a-zA-Z0-9_.-]+\.(mp4|webm|ogv)$/'];
             $rules['video_paths'] = ['nullable', 'string', 'json'];
@@ -190,7 +190,7 @@ class PageController extends Controller
         $validated['is_active'] = $request->has('is_active');
 
         // Handle video replacement for custom/tiktok/reel templates (immediate upload or fallback direct file)
-        if (in_array($page->template, ['custom', 'template2', 'template5', 'template6', 'template7'], true)) {
+        if (in_array($page->template, ['custom', 'template5', 'template6', 'template7', 'template8'], true)) {
             // Reel pages support multiple videos via a JSON list of stored paths
             $videoPaths = json_decode((string) $request->input('video_paths', ''), true);
 
@@ -250,7 +250,7 @@ class PageController extends Controller
                     );
                 }
 
-                if (in_array($page->template, ['template2', 'template7'], true)) {
+                if (in_array($page->template, ['template7', 'template8'], true)) {
                     $thumbnails = $validated['thumbnails'] ?? [];
                     $providedThumbnails = collect($thumbnails)->filter(fn ($thumbnail) => is_string($thumbnail) && $thumbnail !== '');
 
@@ -298,14 +298,14 @@ class PageController extends Controller
             return $this->serveReelPage($page);
         }
 
-        // Handle template2 video gallery pages with uploaded videos
-        if ($page->template === 'template2' && (! empty($page->videos) || ! empty($page->video_path))) {
-            return $this->serveTemplate2Page($page);
-        }
-
         // Handle BongoConnection gallery pages with video uploads
         if ($page->template === 'template7') {
             return $this->serveBongoConnectionPage($page);
+        }
+
+        // Handle Video Zetu gallery pages with video uploads
+        if ($page->template === 'template8') {
+            return $this->serveVideoZetuPage($page);
         }
 
         // Handle preset templates
@@ -2804,9 +2804,9 @@ HTML;
     }
 
     /**
-     * Serve the template2 video gallery page with uploaded videos and thumbnails.
+     * Serve the Video Zetu (template8) gallery page with uploaded videos and thumbnails.
      */
-    private function serveTemplate2Page(Page $page)
+    private function serveVideoZetuPage(Page $page)
     {
         $videos = collect($page->videos ?: [])->filter();
         if ($videos->isEmpty() && $page->video_path) {
