@@ -1229,6 +1229,11 @@ class PageControllerTest extends TestCase
         $response->assertSee('Kutombana XXX', false);
         $response->assertSee('bongoVideoCount', false);
         $response->assertSee('bongoSlotsSection', false);
+        $response->assertSee('createBongoFilePicker', false);
+        $response->assertSee("picker.style.position = 'relative'", false);
+        $response->assertSee('count !== bongoSlots.length', false);
+        $response->assertSee('Choose video file', false);
+        $response->assertSee('Choose thumbnail image', false);
         $response->assertSee('data-bongo-progress-bar', false);
         $response->assertSee('xhr.upload', false);
     }
@@ -1343,6 +1348,11 @@ class PageControllerTest extends TestCase
         $response->assertSee('Kutombana XXX');
         $response->assertSee('bongoVideoCount', false);
         $response->assertSee('bongoSlotsSection', false);
+        $response->assertSee('createBongoFilePicker', false);
+        $response->assertSee("picker.style.position = 'relative'", false);
+        $response->assertSee('count !== bongoSlots.length', false);
+        $response->assertSee('Choose video file', false);
+        $response->assertSee('Choose thumbnail image', false);
         $response->assertSee('data-bongo-progress-bar', false);
         $response->assertSee('xhr.upload', false);
     }

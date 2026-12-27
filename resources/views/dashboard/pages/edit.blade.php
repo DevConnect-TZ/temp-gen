@@ -776,6 +776,55 @@
         thumbnailsContainer.value = JSON.stringify(bongoSlots.map((slot) => slot.thumbnailPath));
     }
 
+    function createBongoFilePicker(input, options) {
+        const picker = document.createElement('label');
+        picker.style.position = 'relative';
+        picker.className = 'flex items-center gap-3 w-full p-3 bg-white border-2 border-dashed rounded-lg cursor-pointer transition '
+            + (options.disabled ? 'border-gray-200' : options.hasFile ? '' : 'border-gray-300 hover:border-indigo-500 hover:bg-indigo-50');
+        if (options.disabled) {
+            picker.style.opacity = '0.6';
+            picker.style.pointerEvents = 'none';
+        }
+        if (options.hasFile) {
+            picker.style.borderColor = '#6ee7b7';
+            picker.style.backgroundColor = '#ecfdf5';
+        }
+        input.style.cssText = 'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;';
+        input.tabIndex = -1;
+
+        const icon = document.createElement('span');
+        icon.className = 'flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg ' + (options.hasFile ? '' : 'bg-indigo-50 text-indigo-600');
+        if (options.hasFile) {
+            icon.style.backgroundColor = '#d1fae5';
+            icon.style.color = '#047857';
+        }
+        icon.innerHTML = options.icon;
+
+        const copy = document.createElement('span');
+        copy.className = 'min-w-0 flex-1';
+
+        const title = document.createElement('span');
+        title.className = 'block text-sm font-semibold text-gray-800';
+        title.textContent = options.hasFile ? options.changeLabel : options.chooseLabel;
+
+        const hint = document.createElement('span');
+        hint.className = 'block text-xs text-gray-500 mt-0.5';
+        hint.textContent = options.hint;
+        copy.append(title, hint);
+
+        const action = document.createElement('span');
+        action.className = 'flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-white bg-indigo-600';
+        if (options.hasFile) {
+            action.style.backgroundColor = '#059669';
+        }
+        action.innerHTML = options.hasFile
+            ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>'
+            : '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 16V4m0 0L7 9m5-5l5 5M4 20h16"/></svg>';
+
+        picker.append(input, icon, copy, action);
+        return picker;
+    }
+
     function renderBongoSlots() {
         if (!bongoSlotsList) {
             return;
@@ -796,25 +845,32 @@
             grid.className = 'grid grid-cols-1 md:grid-cols-2 gap-4';
 
             const videoGroup = document.createElement('div');
-            const videoLabel = document.createElement('label');
-            videoLabel.className = 'block text-xs font-medium text-gray-700 mb-1';
+            const videoLabel = document.createElement('p');
+            videoLabel.className = 'block text-xs font-semibold uppercase tracking-wide text-gray-600 mb-1';
             videoLabel.textContent = 'Video file';
             const videoInput = document.createElement('input');
             videoInput.type = 'file';
             videoInput.accept = 'video/mp4,video/webm,video/ogg,.mp4,.webm,.ogv';
-            videoInput.className = 'block w-full text-xs text-gray-700';
             videoInput.disabled = slot.videoUploading;
             videoInput.addEventListener('change', () => {
                 if (videoInput.files && videoInput.files[0]) {
                     handleBongoVideoSelected(index, videoInput.files[0]);
                 }
             });
+            const videoPicker = createBongoFilePicker(videoInput, {
+                disabled: slot.videoUploading,
+                hasFile: Boolean(slot.videoPath),
+                icon: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2" stroke-width="2"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 10l5-3v10l-5-3"/></svg>',
+                chooseLabel: 'Choose video file',
+                changeLabel: 'Change video',
+                hint: 'MP4, WebM or OGV • Max 500MB',
+            });
             const videoStatus = document.createElement('p');
             videoStatus.className = 'text-xs mt-1 ' + (slot.videoError ? 'text-red-600' : slot.videoPath ? 'text-green-600' : 'text-gray-500');
             videoStatus.textContent = slot.videoUploading
                 ? 'Uploading video...'
                 : slot.videoError || (slot.videoPath ? '✓ Video ready' : 'Video required');
-            videoGroup.append(videoLabel, videoInput, videoStatus);
+            videoGroup.append(videoLabel, videoPicker, videoStatus);
 
             const progressWrap = document.createElement('div');
             progressWrap.className = 'mt-2' + (slot.videoUploading ? '' : ' hidden');
@@ -840,25 +896,32 @@
             videoGroup.appendChild(progressWrap);
 
             const thumbnailGroup = document.createElement('div');
-            const thumbnailLabel = document.createElement('label');
-            thumbnailLabel.className = 'block text-xs font-medium text-gray-700 mb-1';
+            const thumbnailLabel = document.createElement('p');
+            thumbnailLabel.className = 'block text-xs font-semibold uppercase tracking-wide text-gray-600 mb-1';
             thumbnailLabel.textContent = 'Thumbnail image';
             const thumbnailInput = document.createElement('input');
             thumbnailInput.type = 'file';
             thumbnailInput.accept = 'image/jpeg,image/png,image/webp';
-            thumbnailInput.className = 'block w-full text-xs text-gray-700';
             thumbnailInput.disabled = slot.thumbnailUploading;
             thumbnailInput.addEventListener('change', () => {
                 if (thumbnailInput.files && thumbnailInput.files[0]) {
                     handleBongoThumbnailSelected(index, thumbnailInput.files[0]);
                 }
             });
+            const thumbnailPicker = createBongoFilePicker(thumbnailInput, {
+                disabled: slot.thumbnailUploading,
+                hasFile: Boolean(slot.thumbnailPath),
+                icon: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" stroke-width="2"/><circle cx="8.5" cy="10" r="1.5" fill="currentColor" stroke="none"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 16l-5-5-4 4-2-2-5 5"/></svg>',
+                chooseLabel: 'Choose thumbnail image',
+                changeLabel: 'Change thumbnail',
+                hint: 'JPG, PNG or WebP • Max 5MB',
+            });
             const thumbnailStatus = document.createElement('p');
             thumbnailStatus.className = 'text-xs mt-1 ' + (slot.thumbnailError ? 'text-red-600' : slot.thumbnailPath ? 'text-green-600' : 'text-gray-500');
             thumbnailStatus.textContent = slot.thumbnailUploading
                 ? 'Uploading thumbnail...'
                 : slot.thumbnailError || (slot.thumbnailPath ? '✓ Thumbnail ready' : 'Thumbnail required');
-            thumbnailGroup.append(thumbnailLabel, thumbnailInput, thumbnailStatus);
+            thumbnailGroup.append(thumbnailLabel, thumbnailPicker, thumbnailStatus);
 
             grid.append(videoGroup, thumbnailGroup);
             card.appendChild(grid);
@@ -1038,7 +1101,7 @@
     if (bongoVideoCount) {
         bongoVideoCount.addEventListener('input', () => {
             const count = parseInt(bongoVideoCount.value, 10);
-            if (!Number.isInteger(count) || count < 1 || count > 50) {
+            if (!Number.isInteger(count) || count < 1 || count > 50 || count === bongoSlots.length) {
                 return;
             }
             resizeBongoSlots(count);
@@ -1053,7 +1116,9 @@
                 count = 50;
             }
             bongoVideoCount.value = count;
-            resizeBongoSlots(count);
+            if (count !== bongoSlots.length) {
+                resizeBongoSlots(count);
+            }
         });
     }
 
