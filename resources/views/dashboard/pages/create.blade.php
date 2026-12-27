@@ -204,6 +204,30 @@
                 </div>
             </label>
 
+
+            <!-- Template 7: WakubwaPro -->
+            <label class="cursor-pointer group">
+                <input type="radio" name="template" value="template7" class="hidden template-radio" data-is-preset="false" {{ old('template') === 'template7' ? 'checked' : '' }}>
+                <div class="template-card border-2 border-gray-300 rounded-lg overflow-hidden transition hover:border-indigo-400 group-hover:shadow-lg">
+                    <div class="h-40 bg-gray-900 overflow-hidden flex items-center justify-center">
+                        <img src="/images/wakubwapro.svg" alt="WakubwaPro Template Preview" class="w-full h-full object-cover" onerror="this.parentElement.innerHTML='<svg class=\"w-12 h-12 text-gray-400\" fill=\"none\" stroke=\"currentColor\" viewBox=\"0 0 24 24\"><path stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M4 6h16M4 12h16M4 18h16\"/></svg>'">
+                    </div>
+                    <div class="p-4 bg-white">
+                        <div class="flex items-start justify-between">
+                            <div>
+                                <p class="font-medium text-gray-900">WakubwaPro</p>
+                                <p class="text-xs text-gray-600 mt-1">Video gallery with search &amp; lock</p>
+                            </div>
+                            <div class="template-check hidden">
+                                <svg class="w-5 h-5 text-indigo-600" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </label>
+
             <!-- Custom Build -->
             <label class="cursor-pointer group">
                 <input type="radio" name="template" value="custom" class="hidden template-radio" data-is-preset="false" {{ old('template') === 'custom' ? 'checked' : '' }}>
@@ -244,6 +268,7 @@
         <h2 class="text-lg font-bold text-gray-900 mb-6">Background Video</h2>
 
         <input type="hidden" id="videoPathInput" name="video_path" value="{{ old('video_path') }}">
+        <input type="hidden" id="thumbnailsContainer" name="thumbnails" value="{{ old('thumbnails') }}">
 
         <!-- Drag & Drop Area -->
         <div
@@ -259,7 +284,7 @@
 
             <p class="text-base font-medium text-gray-900 mb-1">Drag and drop your video(s) here</p>
             <p class="text-sm text-gray-600 mb-4">or click to browse</p>
-            <p class="text-xs text-gray-500">MP4, WebM, OGG (Max 500MB each). Reel supports multiple videos.</p>
+            <p class="text-xs text-gray-500">MP4, WebM, OGG (Max 500MB each). You can upload multiple videos. Then upload a thumbnail image for each video.</p>
 
             <div id="videoDetails" class="mt-4 hidden text-left bg-gray-50 border border-gray-200 rounded-lg p-4">
                 <div class="flex items-start justify-between gap-4">
@@ -298,6 +323,8 @@
                 <p class="text-xs text-gray-500 mt-2">Keep this page open while the video uploads</p>
             </div>
         </div>
+
+        <div id="videoList" class="mt-4 hidden space-y-3"></div>
 
         @if ($errors->has('video'))
             <p class="text-red-600 text-xs mt-2">{{ $errors->first('video') }}</p>
@@ -495,6 +522,8 @@
     const videoFile = document.getElementById('videoFile');
     const videoPathInput = document.getElementById('videoPathInput');
     const videoPathsContainer = document.getElementById('videoPathsContainer');
+    const thumbnailsContainer = document.getElementById('thumbnailsContainer');
+    const videoList = document.getElementById('videoList');
     const videoDetails = document.getElementById('videoDetails');
     const videoFileName = document.getElementById('videoFileName');
     const videoFileSize = document.getElementById('videoFileSize');
@@ -510,12 +539,15 @@
     const uploadCancelBtn = document.getElementById('uploadCancelBtn');
     const pageForm = document.querySelector('form[action="/pages"]');
     const uploadVideoUrl = @json(route('pages.upload-video'));
+    const uploadThumbnailUrl = @json(route('pages.upload-thumbnail'));
 
     const MAX_VIDEO_SIZE = 500 * 1024 * 1024;
     const ALLOWED_EXTENSIONS = ['mp4', 'webm', 'ogv'];
     let activeUpload = null;
     let uploadInProgress = false;
     let uploadedVideoPaths = [];
+    let uploadedThumbnails = [];
+    let thumbnailUploadsInProgress = 0;
 
     // Update visual selection state
     function updateTemplateSelection() {
@@ -593,9 +625,10 @@
         }
         activeUpload = null;
         videoFile.value = '';
-        videoPathInput.value = '';
-        videoPathsContainer.value = '';
         uploadedVideoPaths = [];
+        uploadedThumbnails = [];
+        syncVideoFields();
+        renderVideoList();
         addAnotherVideoBtn.classList.add('hidden');
         hideUploadUI();
         resetVideoUI();
@@ -693,8 +726,9 @@
         const isFirstBatch = uploadedVideoPaths.length === 0;
 
         if (isFirstBatch) {
-            videoPathInput.value = '';
-            videoPathsContainer.value = '';
+            uploadedThumbnails = [];
+            syncVideoFields();
+            renderVideoList();
             hideUploadUI();
             resetVideoUI();
         }
@@ -715,8 +749,8 @@
         }
 
         if (uploadedVideoPaths.length === totalAfter) {
-            videoPathInput.value = uploadedVideoPaths[0];
-            videoPathsContainer.value = JSON.stringify(uploadedVideoPaths);
+            syncVideoFields();
+            renderVideoList();
             videoMetaInfo.classList.remove('hidden');
             videoMetaInfo.textContent = uploadedVideoPaths.length + ' video' + (uploadedVideoPaths.length > 1 ? 's' : '') + ' uploaded • ready to play';
             setInspectStatus('✓ All videos uploaded successfully', 'ok');
@@ -788,7 +822,9 @@
                 if (xhr.status === 200 && xhr.response?.status === 'success') {
                     const path = xhr.response.data.video_path;
                     uploadedVideoPaths.push(path);
-                    videoPathsContainer.value = JSON.stringify(uploadedVideoPaths);
+                    uploadedThumbnails.push(null);
+                    syncVideoFields();
+                    renderVideoList();
                     uploadStage.textContent = 'Upload complete';
                     uploadPercent.textContent = '100%';
                     uploadProgressBar.style.width = '100%';
@@ -826,9 +862,118 @@
         });
     }
 
+
+    function syncVideoFields() {
+        videoPathInput.value = uploadedVideoPaths[0] || '';
+        videoPathsContainer.value = JSON.stringify(uploadedVideoPaths);
+        thumbnailsContainer.value = JSON.stringify(uploadedThumbnails);
+    }
+
+    function renderVideoList() {
+        if (!videoList) {
+            return;
+        }
+
+        videoList.innerHTML = '';
+
+        if (uploadedVideoPaths.length === 0) {
+            videoList.classList.add('hidden');
+            return;
+        }
+
+        videoList.classList.remove('hidden');
+
+        uploadedVideoPaths.forEach((path, index) => {
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-4 p-4 bg-gray-50 border border-gray-200 rounded-lg';
+
+            const thumb = document.createElement('div');
+            thumb.className = 'w-20 h-14 rounded-md bg-gray-200 overflow-hidden flex-shrink-0 flex items-center justify-center';
+
+            if (uploadedThumbnails[index]) {
+                const img = document.createElement('img');
+                img.src = '/storage/' + uploadedThumbnails[index];
+                img.alt = 'Thumbnail for Video ' + (index + 1);
+                img.className = 'w-full h-full object-cover';
+                img.onerror = () => {
+                    thumb.innerHTML = '<span class="text-[10px] text-gray-500">Image</span>';
+                };
+                thumb.appendChild(img);
+            } else {
+                thumb.innerHTML = '<span class="text-[10px] text-gray-500">No image</span>';
+            }
+
+            const info = document.createElement('div');
+            info.className = 'min-w-0 flex-1';
+            info.innerHTML = '<p class="text-sm font-medium text-gray-900">Video ' + (index + 1) + '</p>'
+                + '<p class="text-xs text-gray-500 mt-0.5">' + (uploadedThumbnails[index] ? 'Thumbnail ready' : 'Thumbnail needed') + '</p>';
+
+            const fileInput = document.createElement('input');
+            fileInput.type = 'file';
+            fileInput.accept = 'image/jpeg,image/png,image/webp';
+            fileInput.className = 'hidden';
+            fileInput.addEventListener('change', () => {
+                if (fileInput.files && fileInput.files[0]) {
+                    uploadThumbnail(index, fileInput.files[0]);
+                }
+            });
+
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'text-xs font-medium px-3 py-2 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 flex-shrink-0';
+            button.textContent = uploadedThumbnails[index] ? 'Change thumbnail' : 'Upload thumbnail';
+            button.addEventListener('click', () => fileInput.click());
+
+            row.appendChild(thumb);
+            row.appendChild(info);
+            row.appendChild(button);
+            row.appendChild(fileInput);
+            videoList.appendChild(row);
+        });
+    }
+
+    function uploadThumbnail(index, file) {
+        return new Promise((resolve) => {
+            const csrfToken = pageForm.querySelector('input[name="_token"]').value;
+            const formData = new FormData();
+            formData.append('thumbnail', file);
+
+            thumbnailUploadsInProgress++;
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', uploadThumbnailUrl);
+            xhr.responseType = 'json';
+            xhr.setRequestHeader('Accept', 'application/json');
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+            xhr.setRequestHeader('X-CSRF-TOKEN', csrfToken);
+
+            xhr.addEventListener('load', () => {
+                thumbnailUploadsInProgress--;
+                if (xhr.status === 200 && xhr.response?.status === 'success') {
+                    uploadedThumbnails[index] = xhr.response.data.thumbnail_path;
+                    syncVideoFields();
+                    renderVideoList();
+                    setInspectStatus('✓ Thumbnail uploaded for Video ' + (index + 1), 'ok');
+                    resolve(true);
+                } else {
+                    const message = Object.values(xhr.response?.errors || {}).flat().join(' ')
+                        || (xhr.response?.message || 'Thumbnail upload failed.');
+                    setInspectStatus('✗ ' + message, 'error');
+                    resolve(false);
+                }
+            });
+            xhr.addEventListener('error', () => {
+                thumbnailUploadsInProgress--;
+                setInspectStatus('✗ Network error while uploading thumbnail.', 'error');
+                resolve(false);
+            });
+
+            xhr.send(formData);
+        });
+    }
+
     function isVideoTemplateSelected() {
         const selected = document.querySelector('.template-radio:checked');
-        return selected && (selected.value === 'custom' || selected.value === 'template5' || selected.value === 'template6');
+        return selected && (selected.value === 'custom' || selected.value === 'template5' || selected.value === 'template6' || selected.value === 'template7');
     }
 
     function showUploadUI() {
@@ -887,9 +1032,9 @@
             return;
         }
 
-        if (uploadInProgress) {
+        if (uploadInProgress || thumbnailUploadsInProgress > 0) {
             event.preventDefault();
-            setInspectStatus('Please wait for the video upload to finish.', 'error');
+            setInspectStatus('Please wait for the uploads to finish.', 'error');
             uploadProgress.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
         }
@@ -917,6 +1062,8 @@
 
     // Initialize on page load
     updateFormVisibility();
+    syncVideoFields();
+    renderVideoList();
 
     // Toggle PesaLink account selector based on gateway selection
     const gatewayRadios = document.querySelectorAll('input[name="payment_gateway"]');
