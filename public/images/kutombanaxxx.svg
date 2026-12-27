@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+  <defs>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e50914"/>
+      <stop offset="1" stop-color="#7f0a10"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="#0c0c0c"/>
+  <rect x="0" y="0" width="800" height="96" fill="#141414"/>
+  <rect x="0" y="94" width="800" height="2" fill="url(#red)"/>
+  <g transform="translate(36 26)">
+    <rect x="0" y="6" width="38" height="38" rx="8" fill="url(#red)"/>
+    <polygon points="14,15 14,35 31,25" fill="#ffffff"/>
+    <text x="52" y="33" font-family="Arial, sans-serif" font-size="22" font-weight="800" fill="#ffffff">KUTOMBANA XXX</text>
+  </g>
+  <rect x="520" y="28" width="244" height="38" rx="19" fill="#1c1c1c" stroke="#383838" stroke-width="2"/>
+  <circle cx="543" cy="47" r="8" fill="none" stroke="#b8b8b8" stroke-width="3"/>
+  <line x1="549" y1="53" x2="558" y2="62" stroke="#b8b8b8" stroke-width="3" stroke-linecap="round"/>
+  <rect x="36" y="116" width="728" height="320" rx="18" fill="#151515" stroke="#383838" stroke-width="2"/>
+  <rect x="36" y="404" width="728" height="4" fill="url(#red)"/>
+  <g transform="translate(400 276)">
+    <circle r="62" fill="url(#red)" stroke="#ffffff" stroke-width="3"/>
+    <polygon points="-16,-28 -16,28 30,0" fill="#ffffff"/>
+  </g>
+  <rect x="36" y="430" width="228" height="34" rx="8" fill="#1c1c1c" stroke="#383838" stroke-width="2"/>
+  <rect x="52" y="443" width="196" height="8" rx="4" fill="#3f3f46"/>
+  <rect x="286" y="430" width="478" height="34" rx="8" fill="#1c1c1c" stroke="#383838" stroke-width="2"/>
+  <rect x="302" y="443" width="130" height="8" rx="4" fill="#e50914"/>
+  <rect x="444" y="443" width="304" height="8" rx="4" fill="#3f3f46"/>
+</svg>

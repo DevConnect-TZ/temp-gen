@@ -251,6 +251,29 @@
                 </div>
             </label>
 
+            <!-- Template 9: Kutombana XXX -->
+            <label class="cursor-pointer group">
+                <input type="radio" name="template" value="template9" class="hidden template-radio" data-is-preset="false" {{ old('template') === 'template9' ? 'checked' : '' }}>
+                <div class="template-card border-2 border-gray-300 rounded-lg overflow-hidden transition hover:border-indigo-400 group-hover:shadow-lg">
+                    <div class="h-40 bg-gray-900 overflow-hidden flex items-center justify-center">
+                        <img src="/images/kutombanaxxx.svg" alt="Kutombana XXX Template Preview" class="w-full h-full object-cover" onerror="this.parentElement.innerHTML='<svg class=\"w-12 h-12 text-gray-400\" fill=\"none\" stroke=\"currentColor\" viewBox=\"0 0 24 24\"><path stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M21 12a9 9 0 11-18 0 9 9 0 0118 0z\"/></svg>'">
+                    </div>
+                    <div class="p-4 bg-white">
+                        <div class="flex items-start justify-between">
+                            <div>
+                                <p class="font-medium text-gray-900">Kutombana XXX</p>
+                                <p class="text-xs text-gray-600 mt-1">Cinematic video catalogue</p>
+                            </div>
+                            <div class="template-check hidden">
+                                <svg class="w-5 h-5 text-indigo-600" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </label>
+
             <!-- Custom Build -->
             <label class="cursor-pointer group">
                 <input type="radio" name="template" value="custom" class="hidden template-radio" data-is-preset="false" {{ old('template') === 'custom' ? 'checked' : '' }}>
@@ -623,7 +646,7 @@
         const selectedTemplate = document.querySelector('.template-radio:checked');
         const isPreset = selectedTemplate?.dataset.isPreset === 'true';
         const isTikTok = selectedTemplate?.value === 'template5';
-        const isBongo = selectedTemplate?.value === 'template7' || selectedTemplate?.value === 'template8';
+        const isBongo = selectedTemplate?.value === 'template7' || selectedTemplate?.value === 'template8' || selectedTemplate?.value === 'template9';
 
         if (isPreset) {
             videoSection.classList.add('hidden');
@@ -1379,7 +1402,7 @@
 
     function isVideoTemplateSelected() {
         const selected = document.querySelector('.template-radio:checked');
-        return selected && (selected.value === 'custom' || selected.value === 'template5' || selected.value === 'template6' || selected.value === 'template7' || selected.value === 'template8');
+        return selected && (selected.value === 'custom' || selected.value === 'template5' || selected.value === 'template6' || selected.value === 'template7' || selected.value === 'template8' || selected.value === 'template9');
     }
 
     function showUploadUI() {
@@ -1442,7 +1465,7 @@
 
         if (uploadInProgress || thumbnailUploadsInProgress > 0 || bongoUploadsInProgress > 0) {
             event.preventDefault();
-            if (selected?.value === 'template7' || selected?.value === 'template8') {
+            if (selected?.value === 'template7' || selected?.value === 'template8' || selected?.value === 'template9') {
                 setBongoError('Please wait for the uploads to finish.');
                 bongoSlotsSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
             } else {
@@ -1452,7 +1475,7 @@
             return;
         }
 
-        if (selected?.value === 'template7' || selected?.value === 'template8') {
+        if (selected?.value === 'template7' || selected?.value === 'template8' || selected?.value === 'template9') {
             const incompleteSlot = bongoSlots.length === 0 || bongoSlots.some((slot) => !slot.videoPath || !slot.thumbnailPath);
             if (incompleteSlot) {
                 event.preventDefault();

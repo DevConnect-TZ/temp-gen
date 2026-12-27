@@ -1217,4 +1217,133 @@ class PageControllerTest extends TestCase
         $response->assertSee('data-bongo-progress-bar', false);
         $response->assertSee('xhr.upload', false);
     }
+
+    public function test_create_page_renders_template9_slot_upload_fields(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $response = $this->get('/pages/create');
+
+        $response->assertOk();
+        $response->assertSee('value="template9"', false);
+        $response->assertSee('Kutombana XXX', false);
+        $response->assertSee('bongoVideoCount', false);
+        $response->assertSee('bongoSlotsSection', false);
+        $response->assertSee('data-bongo-progress-bar', false);
+        $response->assertSee('xhr.upload', false);
+    }
+
+    public function test_admin_can_create_template9_page_with_videos_and_thumbnails(): void
+    {
+        Storage::fake('public');
+        $videoOne = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $videoTwo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $thumbOne = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('one.png'));
+        $thumbTwo = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('two.png'));
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post('/pages', [
+            'title' => 'Kiganja Gallery',
+            'template' => 'template9',
+            'price' => 1500,
+            'is_active' => true,
+            'video_paths' => json_encode([$videoOne, $videoTwo]),
+            'thumbnails' => json_encode([$thumbOne, $thumbTwo]),
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('status', 'success');
+
+        $page = Page::where('slug', 'kiganja-gallery')->firstOrFail();
+        $this->assertSame('template9', $page->template);
+        $this->assertSame([$videoOne, $videoTwo], $page->videos);
+        $this->assertSame([$thumbOne, $thumbTwo], $page->thumbnails);
+    }
+
+    public function test_template9_page_requires_thumbnail_for_every_video(): void
+    {
+        Storage::fake('public');
+        $firstVideo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $secondVideo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $thumbnailPath = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload());
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post('/pages', [
+            'title' => 'Template Nine Missing Thumbnail',
+            'template' => 'template9',
+            'price' => 1000,
+            'is_active' => true,
+            'video_paths' => json_encode([$firstVideo, $secondVideo]),
+            'thumbnails' => json_encode([$thumbnailPath]),
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertUnprocessable();
+        $response->assertJsonPath('status', 'error');
+        $this->assertDatabaseMissing('pages', ['title' => 'Template Nine Missing Thumbnail']);
+    }
+
+    public function test_public_template9_page_renders_catalogue_and_payment_modal(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('videos/kiganja-a.mp4', $this->fakeMp4Content());
+        Storage::disk('public')->put('thumbnails/kiganja-a.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lYQ5SAAAAABJRU5ErkJggg=='));
+
+        $page = Page::create([
+            'title' => 'Kiganja Gallery',
+            'slug' => 'kiganja-gallery',
+            'template' => 'template9',
+            'price' => 1500,
+            'video_path' => 'videos/kiganja-a.mp4',
+            'videos' => ['videos/kiganja-a.mp4'],
+            'thumbnails' => ['thumbnails/kiganja-a.png'],
+            'is_active' => true,
+        ]);
+
+        $response = $this->get('/'.$page->slug);
+
+        $response->assertOk();
+        $response->assertSee('Kiganja Gallery');
+        $response->assertSee('Bado TSh 1,500/= Malizia kisha Save Video Zote');
+        $response->assertSee('/api/page-thumbnails/'.$page->slug.'/0', false);
+        $response->assertSee('/api/payments/create-order', false);
+        $response->assertSee('/api/payments/check-status', false);
+        $response->assertSee('openPaymentModal', false);
+        $response->assertSee('startPreview', false);
+        $response->assertSee('lockPreview', false);
+        $response->assertSee('lockOverlay', false);
+        $response->assertSee('setTimeout(lockPreview, 3000)', false);
+        $response->assertSee('Weka namba hapo chini kulipia na kupata full video', false);
+    }
+
+    public function test_edit_page_shows_template9_slot_upload_fields(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $page = Page::create([
+            'title' => 'Edit Template Nine',
+            'slug' => 'edit-template-nine',
+            'template' => 'template9',
+            'price' => 1500,
+            'video_path' => 'videos/a.mp4',
+            'videos' => ['videos/a.mp4'],
+            'thumbnails' => ['thumbnails/a.png'],
+            'is_active' => true,
+        ]);
+
+        $response = $this->get('/pages/'.$page->slug.'/edit');
+
+        $response->assertOk();
+        $response->assertSee('Template with uploaded video');
+        $response->assertSee('Kutombana XXX');
+        $response->assertSee('bongoVideoCount', false);
+        $response->assertSee('bongoSlotsSection', false);
+        $response->assertSee('data-bongo-progress-bar', false);
+        $response->assertSee('xhr.upload', false);
+    }
 }

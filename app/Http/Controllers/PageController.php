@@ -38,14 +38,14 @@ class PageController extends Controller
         // Validate based on template type
         $rules = [
             'title' => 'required|string|max:255',
-            'template' => 'required|in:template1,template2,template3,template4,template5,template6,template7,template8,custom',
+            'template' => 'required|in:template1,template2,template3,template4,template5,template6,template7,template8,template9,custom',
             'account_name' => 'nullable|required_if:template,template5|string|max:255',
             'price' => 'nullable|numeric|min:0',
             'payment_gateway' => 'nullable|string|in:sonicpesa,snippe,fastlipa,mobilipa,pesalink',
             'pesalink_account_id' => 'nullable|required_if:payment_gateway,pesalink|exists:pesa_link_accounts,id',
             'payment_delay' => 'nullable|integer|min:0',
         ];
-        if (in_array($request->input('template'), ['custom', 'template5', 'template6', 'template7', 'template8'], true)) {
+        if (in_array($request->input('template'), ['custom', 'template5', 'template6', 'template7', 'template8', 'template9'], true)) {
             $rules['video'] = 'nullable|file|mimes:mp4,webm,ogv|max:512000'; // 500MB
             $rules['video_path'] = ['required_without_all:video,video_paths', 'nullable', 'string', 'regex:/^videos\/[a-zA-Z0-9_.-]+\.(mp4|webm|ogv)$/'];
             $rules['video_paths'] = ['nullable', 'string', 'json'];
@@ -68,7 +68,7 @@ class PageController extends Controller
         $validated['is_active'] = $request->has('is_active');
 
         // Handle video for custom/tiktok/reel templates (immediate upload or fallback direct file)
-        if (in_array($request->input('template'), ['custom', 'template5', 'template6', 'template7', 'template8'], true)) {
+        if (in_array($request->input('template'), ['custom', 'template5', 'template6', 'template7', 'template8', 'template9'], true)) {
             // Reel pages support multiple videos via a JSON list of stored paths
             $videoPaths = json_decode((string) $request->input('video_paths', ''), true);
 
@@ -105,7 +105,7 @@ class PageController extends Controller
                     $validated['thumbnails'] = $thumbnailPaths;
                 }
 
-                if (in_array($request->input('template'), ['template7', 'template8'], true)) {
+                if (in_array($request->input('template'), ['template7', 'template8', 'template9'], true)) {
                     $thumbnails = $validated['thumbnails'] ?? [];
                     $providedThumbnails = collect($thumbnails)->filter(fn ($thumbnail) => is_string($thumbnail) && $thumbnail !== '');
 
@@ -179,7 +179,7 @@ class PageController extends Controller
         ];
 
         // Only validate video if custom/tiktok/reel template
-        if (in_array($page->template, ['custom', 'template5', 'template6', 'template7', 'template8'], true)) {
+        if (in_array($page->template, ['custom', 'template5', 'template6', 'template7', 'template8', 'template9'], true)) {
             $rules['video'] = 'nullable|file|mimes:mp4,webm,ogv|max:512000'; // 500MB
             $rules['video_path'] = ['nullable', 'string', 'regex:/^videos\/[a-zA-Z0-9_.-]+\.(mp4|webm|ogv)$/'];
             $rules['video_paths'] = ['nullable', 'string', 'json'];
@@ -190,7 +190,7 @@ class PageController extends Controller
         $validated['is_active'] = $request->has('is_active');
 
         // Handle video replacement for custom/tiktok/reel templates (immediate upload or fallback direct file)
-        if (in_array($page->template, ['custom', 'template5', 'template6', 'template7', 'template8'], true)) {
+        if (in_array($page->template, ['custom', 'template5', 'template6', 'template7', 'template8', 'template9'], true)) {
             // Reel pages support multiple videos via a JSON list of stored paths
             $videoPaths = json_decode((string) $request->input('video_paths', ''), true);
 
@@ -250,7 +250,7 @@ class PageController extends Controller
                     );
                 }
 
-                if (in_array($page->template, ['template7', 'template8'], true)) {
+                if (in_array($page->template, ['template7', 'template8', 'template9'], true)) {
                     $thumbnails = $validated['thumbnails'] ?? [];
                     $providedThumbnails = collect($thumbnails)->filter(fn ($thumbnail) => is_string($thumbnail) && $thumbnail !== '');
 
@@ -306,6 +306,11 @@ class PageController extends Controller
         // Handle Video Zetu gallery pages with video uploads
         if ($page->template === 'template8') {
             return $this->serveVideoZetuPage($page);
+        }
+
+        // Handle Kutombana XXX gallery pages with video uploads
+        if ($page->template === 'template9') {
+            return $this->serveKutombanaPage($page);
         }
 
         // Handle preset templates
@@ -3314,6 +3319,715 @@ HTML;
         event.preventDefault();
         initiatePayment();
     });
+</script>
+</body>
+</html>
+HTML;
+
+        return response($html)
+            ->header('Content-Type', 'text/html; charset=utf-8');
+    }
+
+    /**
+     * Serve the Kutombana XXX cinematic video catalogue with uploaded videos,
+     * search, 3-second preview, and centered payment modal.
+     */
+    private function serveKutombanaPage(Page $page)
+    {
+        $videos = collect($page->videos ?: [])->filter();
+        if ($videos->isEmpty() && $page->video_path) {
+            $videos = collect([$page->video_path]);
+        }
+
+        $videoUrls = $videos->keys()->map(function (int $index) use ($page): string {
+            return route('api.page-videos.stream', [$page, 'index' => $index], false);
+        });
+
+        $thumbnailPaths = collect($page->thumbnails ?: [])->values();
+        $cardsHtml = '';
+
+        foreach ($videoUrls->values() as $index => $videoUrl) {
+            $number = $index + 1;
+            $views = number_format(1200 + (($page->id * 977 + $number * 7919) % 150000));
+            $thumbnailPath = $thumbnailPaths->get($index);
+            $posterUrl = route('api.page-thumbnails.show', [$page, 'index' => $index], false);
+            $hasThumbnail = is_string($thumbnailPath) && $thumbnailPath !== '';
+            $mediaHtml = $hasThumbnail
+                ? '<img class="card-thumb-img" src="'.$posterUrl.'" alt="Video '.$number.'" loading="lazy">'
+                : '<video class="card-thumb-img" src="'.$videoUrl.'#t=0.1" muted playsinline preload="metadata"></video>';
+            $posterAttr = $hasThumbnail ? ' data-poster="'.$posterUrl.'"' : '';
+
+            $cardsHtml .= '<article class="video-card" data-video="'.$videoUrl.'" data-title="Video '.$number.'" data-index="'.$index.'"'.$posterAttr.'>'
+                .'<button type="button" class="video-card-button">'
+                .'<div class="video-thumb-wrap">'
+                .$mediaHtml
+                .'<span class="small-play-btn" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 4 20 12 7 20Z"/></svg></span>'
+                .'<span class="preview-pill">Preview 3s</span>'
+                .'</div>'
+                .'<div class="video-card-body">'
+                .'<h4>Video '.$number.'</h4>'
+                .'<div class="video-card-meta">'
+                .'<span class="price">TSh '.number_format((float) ($page->price ?? 0)).'</span>'
+                .'<span class="counter">'.$views.' views</span>'
+                .'</div>'
+                .'</div>'
+                .'</button>'
+                .'</article>';
+        }
+
+        if ($cardsHtml === '') {
+            $cardsHtml = '<div class="empty-message">Hakuna video bado.</div>';
+        }
+
+        $price = $page->price ?? 0;
+        $formattedPrice = number_format((float) $price);
+        $csrfToken = csrf_token();
+        $pageTitle = e($page->title);
+        $pageSlug = $page->slug;
+        $pageId = $page->id;
+        $videoCount = $videoUrls->count();
+
+        $html = <<<HTML
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+    <meta charset="UTF-8">
+    <meta name="referrer" content="no-referrer">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#101010">
+    <meta name="csrf-token" content="{$csrfToken}">
+    <title>{$pageTitle}</title>
+    <style>
+        :root {
+            --gp-primary: #E50914; --gp-accent: #B90710; --gp-bg: #101010;
+            --gp-card: #1C1C1C; --gp-card2: #242424; --gp-border: #383838;
+            --gp-text: #F5F5F5; --gp-muted: #B8B8B8; --gp-wa: #25D366;
+            --radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px;
+        }
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        [hidden] { display: none !important; }
+        html { scroll-behavior: smooth; }
+        body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--gp-bg); color: var(--gp-text); min-height: 100dvh; -webkit-font-smoothing: antialiased; }
+        body.modal-open { overflow: hidden; }
+        img { display: block; max-width: 100%; }
+        button, input { font: inherit; }
+        button { cursor: pointer; }
+        a { color: inherit; text-decoration: none; }
+        .is-hidden { display: none !important; }
+        .page-shell { width: min(760px, 100%); margin: 0 auto; padding: 0 12px; }
+        .sinema-header { position: sticky; top: 0; z-index: 60; background: #101010; border-bottom: 1px solid var(--gp-border); }
+        .sinema-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; width: min(760px, 100%); margin: 0 auto; }
+        .brand { display: inline-flex; align-items: center; gap: 9px; flex-shrink: 0; font-weight: 800; font-size: 1rem; min-width: 0; }
+        .brand svg { color: var(--gp-primary); flex-shrink: 0; }
+        .brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sinema-search { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; border: 1px solid var(--gp-border); border-radius: 999px; background: var(--gp-card); color: var(--gp-muted); }
+        .sinema-search svg { flex-shrink: 0; }
+        .sinema-search input { width: 100%; min-height: 40px; border: 0; outline: 0; background: transparent; color: var(--gp-text); }
+        .sinema-search input::placeholder { color: #8a8a8a; }
+        .sinema-main { padding-bottom: 140px; }
+        .main-player-section { margin-top: 14px; border: 1px solid var(--gp-border); border-bottom: 3px solid var(--gp-primary); border-radius: 12px; overflow: hidden; background: #000; }
+        .feature-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
+        .feature-cover { position: absolute; inset: 0; z-index: 15; display: flex; align-items: center; justify-content: center; background: #000; cursor: pointer; }
+        .feature-cover img { width: 100%; height: 100%; object-fit: cover; opacity: .82; }
+        .feature-cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.08), rgba(0,0,0,.65)); pointer-events: none; }
+        .feature-start { position: absolute; inset: 0; z-index: 1; border: 0; background: transparent; }
+        .play-disc { position: relative; z-index: 20; display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border: 2px solid #fff; border-radius: 50%; background: var(--gp-primary); color: #fff; box-shadow: 0 8px 30px rgba(0,0,0,.45); transition: transform .15s, background .15s; }
+        .play-disc:hover { transform: scale(1.08); background: var(--gp-accent); }
+        .play-disc svg { width: 26px; height: 26px; margin-left: 3px; }
+        #featurePlay { position: absolute; left: 50%; top: 50%; z-index: 20; transform: translate(-50%, -50%); }
+        #featurePlay:hover { transform: translate(-50%, -50%) scale(1.08); }
+        .demo-label { position: absolute; left: 12px; top: 12px; z-index: 22; display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 999px; background: rgba(0,0,0,.75); color: #fff; font-size: .68rem; font-weight: 700; }
+        .gp-player { position: absolute; inset: 0; z-index: 10; background: #000; }
+        .gp-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+        .lock-overlay { position: absolute; inset: 0; z-index: 25; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; background: rgba(0,0,0,.5); text-align: center; }
+        .lock-overlay p { max-width: 320px; padding: 9px 12px; border-radius: 8px; background: rgba(242,119,34,.95); color: #fff; font-size: .88rem; font-weight: 800; line-height: 1.4; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+        .lock-overlay button { border: 0; border-radius: 999px; padding: 10px 20px; background: var(--gp-primary); color: #fff; font-weight: 800; }
+        .gp-controls { position: absolute; left: 0; right: 0; bottom: 0; z-index: 22; padding: 28px 10px 8px; background: linear-gradient(180deg, transparent, rgba(0,0,0,.88)); }
+        .gp-seek { width: 100%; height: 4px; accent-color: var(--gp-primary); cursor: pointer; }
+        .gp-ctrl-row { display: flex; align-items: center; gap: 8px; padding-top: 5px; }
+        .gp-ctrl-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; border: 0; border-radius: 8px; background: transparent; color: #fff; font-size: .78rem; font-weight: 700; }
+        .gp-ctrl-btn:hover { background: rgba(255,255,255,.14); }
+        .gp-time-disp { color: #fff; font-size: .74rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .gp-spacer { flex: 1; }
+        .main-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 12px; background: var(--gp-card); }
+        .main-meta h1 { min-width: 0; font-size: clamp(.88rem, 3.4vw, 1.12rem); font-weight: 800; overflow-wrap: anywhere; }
+        .price-chip { flex-shrink: 0; padding: 5px 10px; border: 1px solid var(--gp-primary); border-radius: 999px; background: #35171B; color: #ff646b; font-size: .78rem; font-weight: 800; }
+        .related-section { padding-top: 20px; }
+        .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+        .section-head h3 { border-left: 3px solid var(--gp-primary); padding-left: 9px; font-size: 1.08rem; font-weight: 800; }
+        .section-head span { color: #ff646b; font-size: .76rem; font-weight: 700; }
+        .video-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+        .video-card { min-width: 0; padding: 7px; border: 1px solid var(--gp-border); border-radius: 10px; background: var(--gp-card); transition: border-color .15s; }
+        .video-card:hover, .video-card.is-selected { border-color: var(--gp-primary); }
+        .video-card-button { display: grid; grid-template-columns: minmax(0, 44%) minmax(0, 1fr); align-items: center; gap: 0; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; }
+        .video-thumb-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 7px; overflow: hidden; background: #0a0a0a; }
+        .card-thumb-img { width: 100%; height: 100%; object-fit: cover; }
+        .small-play-btn { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border: 1.5px solid rgba(255,255,255,.7); border-radius: 50%; background: var(--gp-primary); color: #fff; }
+        .preview-pill { position: absolute; left: 5px; bottom: 5px; padding: 2px 7px; border-radius: 999px; background: var(--gp-primary); color: #fff; font-size: .62rem; font-weight: 700; }
+        .video-card-body { min-width: 0; padding: 6px 8px 6px 11px; }
+        .video-card-body h4 { margin-bottom: 6px; font-size: clamp(.78rem, 3.3vw, .95rem); line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; }
+        .video-card-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+        .video-card-meta .price { color: #ff646b; font-size: .82rem; font-weight: 800; }
+        .video-card-meta .counter { color: var(--gp-muted); font-size: .68rem; }
+        .empty-message { grid-column: 1 / -1; padding: 60px 20px; color: var(--gp-muted); text-align: center; }
+        .floating-whatsapp { position: fixed; right: 12px; bottom: 16px; z-index: 50; display: inline-flex; align-items: center; gap: 8px; padding: 11px 16px; border-radius: 999px; background: var(--gp-wa); color: #102B1B; font-size: .8rem; font-weight: 800; box-shadow: 0 8px 24px rgba(37,211,102,.4); }
+        .gp-modal { position: fixed; inset: 0; z-index: 100; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.65); }
+        .gp-modal.active { display: flex; }
+        .gp-modal-content { position: relative; width: min(420px, 100%); max-height: 90dvh; overflow-y: auto; padding: 22px 18px; border: 1px solid #454545; border-top: 3px solid var(--gp-primary); border-radius: var(--radius-lg); background: var(--gp-card); }
+        .modal-close-btn { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: #303030; color: #f5f5f5; font-size: 1.2rem; line-height: 1; }
+        .modal-close-btn:hover { background: #454545; }
+        .payment-icon { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; margin-bottom: 10px; border-radius: 50%; background: #35171B; color: #ff646b; }
+        #paymentTitle { padding-right: 32px; font-size: 1.12rem; line-height: 1.35; font-weight: 800; }
+        #paymentDescription { margin: 7px 0 16px; color: var(--gp-muted); font-size: .88rem; line-height: 1.55; }
+        #paymentForm { display: grid; gap: 10px; }
+        #phoneInput { width: 100%; min-height: 50px; padding: 0 14px; border: 1.5px solid #5b5b5b; border-radius: var(--radius-md); outline: 0; background: #101010; color: var(--gp-text); }
+        #phoneInput:focus { border-color: #ff858b; }
+        #phoneInput::placeholder { color: #aaa; }
+        #paymentSubmitButton { min-height: 50px; border: 0; border-radius: var(--radius-md); background: var(--gp-primary); color: #fff; font-weight: 800; }
+        #paymentSubmitButton:disabled { opacity: .5; cursor: wait; }
+        #paymentWaiting { padding: 8px 0; text-align: center; color: var(--gp-text); }
+        #paymentWaiting p { margin: 0 0 10px; color: var(--gp-muted); font-size: .86rem; line-height: 1.5; }
+        #paymentCountdown { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+        #paymentProgress { display: block; width: 100%; height: 10px; margin-top: 10px; accent-color: var(--gp-primary); }
+        .payment-message { min-height: 20px; margin-top: 10px; color: #ff777e; font-size: .84rem; font-weight: 600; line-height: 1.4; }
+        .payment-message.ok { color: #63db91; }
+        #paymentModal { animation: none; }
+        @media (min-width: 600px) {
+            .page-shell { padding: 0 18px; }
+            .video-card-button { grid-template-columns: minmax(0, 38%) minmax(0, 1fr); }
+            .video-card-body { padding: 12px 16px; }
+        }
+        @media (max-width: 380px) {
+            .page-shell { padding: 0 9px; }
+            .sinema-head { padding: 12px 10px; gap: 8px; }
+            .brand { font-size: .88rem; }
+            .video-card { padding: 5px; }
+            .video-card-body { padding: 5px 5px 5px 8px; }
+            .small-play-btn { width: 34px; height: 34px; }
+        }
+    </style>
+</head>
+<body>
+<header class="sinema-header" id="siteHeader">
+    <div class="sinema-head">
+        <a class="brand" href="/{$pageSlug}" aria-label="{$pageTitle} — Mwanzo">
+            <svg width="26" height="29" viewBox="0 0 30 34" aria-hidden="true"><path fill="currentColor" d="M2 5.5Q2 0 7 2L27 14Q31 17 27 20L7 32Q2 34 2 28.5Z"/><path fill="#fff" d="M10 10.6 21 17 10 23.4Z"/></svg>
+            <span>{$pageTitle}</span>
+        </a>
+        <label class="sinema-search">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+            <input id="search" type="search" placeholder="Tafuta video..." aria-label="Tafuta video" autocomplete="off">
+        </label>
+    </div>
+</header>
+
+<main class="page-shell sinema-main">
+    <section id="feature" class="main-player-section">
+        <div class="feature-frame">
+            <div class="feature-cover" id="featureCover">
+                <img id="featureImage" alt="" hidden>
+                <button type="button" class="feature-start" id="featureStart" aria-label="Fungua video"></button>
+                <span class="demo-label">Hakiki bure &bull; sek 3</span>
+                <button type="button" id="featurePlay" class="play-disc" aria-label="Cheza video">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 3 21 12 6 21Z"/></svg>
+                </button>
+            </div>
+            <div class="gp-player" id="gpPlayer">
+                <video id="mainVideo" class="gp-video" playsinline webkit-playsinline preload="metadata"></video>
+                <div class="lock-overlay" id="lockOverlay" hidden>
+                    <p>Weka namba hapo chini kulipia na kupata full video</p>
+                    <button type="button" id="lockPayBtn">Lipia sasa</button>
+                </div>
+                <div class="gp-controls" id="gpControls">
+                    <input id="seekBar" class="gp-seek" type="range" min="0" max="100" value="0" step="0.1" aria-label="Muda wa video">
+                    <div class="gp-ctrl-row">
+                        <button type="button" class="gp-ctrl-btn" id="btnPlay" aria-label="Cheza au sitisha">
+                            <svg id="iconPlay" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M6 3 20 12 6 21Z"/></svg>
+                            <svg id="iconPause" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" hidden><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                        </button>
+                        <span class="gp-time-disp" id="timeDisplay">0:00 / 0:00</span>
+                        <span class="gp-spacer"></span>
+                        <button type="button" class="gp-ctrl-btn" id="btnMute">Sauti</button>
+                        <button type="button" class="gp-ctrl-btn" id="btnFullscreen">Skrini nzima</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="main-meta">
+            <h1 id="featureTitle">Video</h1>
+            <span class="price-chip">TSh {$formattedPrice}</span>
+        </div>
+    </section>
+
+    <section class="related-section">
+        <div class="section-head">
+            <h3>Video Zote</h3>
+            <span>{$videoCount} video</span>
+        </div>
+        <div id="videoGrid" class="video-grid">{$cardsHtml}</div>
+        <p id="emptyState" class="empty-message" hidden>Hakuna video zilizopatikana.</p>
+    </section>
+</main>
+
+<a class="floating-whatsapp" href="https://whatsapp.com/channel/0029VbCjxuWBfxoDeaqtPd1e" target="_blank" rel="noopener">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.7 7.4L3 20l1.2-4.5a8.5 8.5 0 1 1 16.3-4Z"/><path d="M8.5 7.6c.3-.2.8-.1 1 .3l1 2-1 1.2c.8 1.4 1.8 2.4 3.3 3.1l1.2-1 2 .9c.4.2.5.6.3 1-.4 1-1.2 1.4-2.4 1.2-3.8-.7-6.8-3.8-7.2-6.6-.1-1 .5-1.8 1.8-2.1Z" fill="currentColor" stroke="none"/></svg>
+    Jiunge WhatsApp
+</a>
+
+<div id="paymentModal" class="gp-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="paymentTitle">
+    <div class="gp-modal-content">
+        <button type="button" class="modal-close-btn" data-close-payment aria-label="Funga">&times;</button>
+        <div class="payment-icon" aria-hidden="true">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        </div>
+        <h3 id="paymentTitle">Bado TSh {$formattedPrice}/= Malizia kisha Save Video Zote</h3>
+        <p id="paymentDescription">Lipia sasa ili kuendelea kutazama na ku-save video zote.</p>
+        <form id="paymentForm" autocomplete="off">
+            <input type="tel" id="phoneInput" aria-label="Namba ya simu" placeholder="Weka namba ya Simu Yenye Hela" inputmode="tel" required>
+            <button type="submit" id="paymentSubmitButton">Lipia {$formattedPrice} TZS</button>
+        </form>
+        <div id="paymentWaiting" hidden>
+            <p>Weka namba ya siri kwenye simu yako. Subiri tuthibitishe malipo.</p>
+            <div><span id="paymentCountdown">120</span> <span>Sekunde zilizobaki</span></div>
+            <progress id="paymentProgress" max="120" value="120" aria-label="Muda uliobaki"></progress>
+        </div>
+        <p id="paymentMessage" class="payment-message" role="status"></p>
+    </div>
+</div>
+
+<script>
+    var pageId = {$pageId};
+    var pagePrice = {$price};
+    var csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+    var cards = Array.prototype.slice.call(document.querySelectorAll('.video-card'));
+    var feature = document.getElementById('feature');
+    var featureCover = document.getElementById('featureCover');
+    var featureImage = document.getElementById('featureImage');
+    var featureStart = document.getElementById('featureStart');
+    var featurePlay = document.getElementById('featurePlay');
+    var featureTitle = document.getElementById('featureTitle');
+    var mainVideo = document.getElementById('mainVideo');
+    var lockOverlay = document.getElementById('lockOverlay');
+    var lockPayBtn = document.getElementById('lockPayBtn');
+    var btnPlay = document.getElementById('btnPlay');
+    var iconPlay = document.getElementById('iconPlay');
+    var iconPause = document.getElementById('iconPause');
+    var btnMute = document.getElementById('btnMute');
+    var btnFullscreen = document.getElementById('btnFullscreen');
+    var seekBar = document.getElementById('seekBar');
+    var timeDisplay = document.getElementById('timeDisplay');
+    var searchInput = document.getElementById('search');
+    var emptyState = document.getElementById('emptyState');
+
+    var currentCard = null;
+    var previewTimer = null;
+    var previewLocked = false;
+
+    var modal = document.getElementById('paymentModal');
+    var paymentForm = document.getElementById('paymentForm');
+    var phoneField = document.getElementById('phoneInput');
+    var paymentMessage = document.getElementById('paymentMessage');
+    var paymentSubmitButton = document.getElementById('paymentSubmitButton');
+    var paymentWaiting = document.getElementById('paymentWaiting');
+    var paymentCountdown = document.getElementById('paymentCountdown');
+    var paymentProgress = document.getElementById('paymentProgress');
+    var pollingInterval = null;
+    var countdownInterval = null;
+    var activeTransactionId = null;
+
+    function formatTime(seconds) {
+        if (!isFinite(seconds) || seconds < 0) seconds = 0;
+        var mins = Math.floor(seconds / 60);
+        var secs = Math.floor(seconds % 60);
+        return mins + ':' + String(secs).padStart(2, '0');
+    }
+
+    function updatePlayIcon() {
+        var paused = mainVideo.paused;
+        iconPlay.hidden = !paused;
+        iconPause.hidden = paused;
+    }
+
+    function resetPlayer() {
+        if (previewTimer) {
+            clearTimeout(previewTimer);
+            previewTimer = null;
+        }
+        previewLocked = false;
+        mainVideo.pause();
+        mainVideo.removeAttribute('src');
+        mainVideo.removeAttribute('poster');
+        mainVideo.load();
+        lockOverlay.hidden = true;
+        seekBar.value = 0;
+        timeDisplay.textContent = '0:00 / 0:00';
+        updatePlayIcon();
+    }
+
+    function showCover(card) {
+        resetPlayer();
+        featureImage.src = card.dataset.poster || '';
+        featureImage.hidden = !card.dataset.poster;
+        featureCover.classList.remove('is-hidden');
+    }
+
+    function selectCard(card, autoplay) {
+        if (!card) return;
+        currentCard = card;
+        cards.forEach(function (item) {
+            item.classList.toggle('is-selected', item === card);
+        });
+        featureTitle.textContent = card.dataset.title || 'Video';
+        if (autoplay) {
+            startPreview();
+        } else {
+            showCover(card);
+        }
+    }
+
+    function startPreview() {
+        if (!currentCard) return;
+        var url = currentCard.dataset.video;
+        if (!url) return;
+
+        featureCover.classList.add('is-hidden');
+        lockOverlay.hidden = true;
+        previewLocked = false;
+        mainVideo.src = url;
+        if (currentCard.dataset.poster) {
+            mainVideo.poster = currentCard.dataset.poster;
+        } else {
+            mainVideo.removeAttribute('poster');
+        }
+        try { mainVideo.currentTime = 0; } catch (error) {}
+        mainVideo.muted = false;
+
+        var playPromise = mainVideo.play();
+        if (playPromise && playPromise.catch) {
+            playPromise.catch(function () {
+                mainVideo.muted = true;
+                mainVideo.play().catch(function () {});
+            });
+        }
+        updatePlayIcon();
+
+        if (previewTimer) clearTimeout(previewTimer);
+        previewTimer = setTimeout(lockPreview, 3000);
+    }
+
+    function lockPreview() {
+        if (previewLocked) return;
+        previewLocked = true;
+        if (previewTimer) {
+            clearTimeout(previewTimer);
+            previewTimer = null;
+        }
+        mainVideo.pause();
+        updatePlayIcon();
+        lockOverlay.hidden = false;
+        openPaymentModal();
+    }
+
+    featureStart.addEventListener('click', startPreview);
+    featurePlay.addEventListener('click', startPreview);
+    featureCover.addEventListener('click', function (event) {
+        if (event.target.closest('button')) return;
+        startPreview();
+    });
+    lockPayBtn.addEventListener('click', openPaymentModal);
+
+    btnPlay.addEventListener('click', function () {
+        if (previewLocked) {
+            openPaymentModal();
+            return;
+        }
+        if (!mainVideo.src) {
+            startPreview();
+            return;
+        }
+        if (mainVideo.paused) {
+            var promise = mainVideo.play();
+            if (promise && promise.catch) promise.catch(function () {});
+        } else {
+            mainVideo.pause();
+        }
+        updatePlayIcon();
+    });
+
+    mainVideo.addEventListener('timeupdate', function () {
+        var duration = isFinite(mainVideo.duration) ? mainVideo.duration : 0;
+        if (!previewLocked && mainVideo.currentTime >= 3) {
+            lockPreview();
+        }
+        if (!previewLocked && duration > 0) {
+            seekBar.value = Math.min(100, (mainVideo.currentTime / 3) * 100);
+        }
+        timeDisplay.textContent = formatTime(Math.min(mainVideo.currentTime, previewLocked ? 3 : mainVideo.currentTime)) + ' / ' + (previewLocked ? '0:03' : formatTime(duration));
+    });
+
+    seekBar.addEventListener('input', function () {
+        if (previewLocked) {
+            seekBar.value = 100;
+            openPaymentModal();
+            return;
+        }
+        if (mainVideo.src) {
+            mainVideo.currentTime = Math.min(3, (Number(seekBar.value) / 100) * 3);
+        }
+    });
+
+    btnMute.addEventListener('click', function () {
+        mainVideo.muted = !mainVideo.muted;
+        btnMute.textContent = mainVideo.muted ? 'Zima sauti' : 'Sauti';
+    });
+
+    btnFullscreen.addEventListener('click', function () {
+        if (document.fullscreenElement) {
+            document.exitFullscreen();
+        } else if (feature.requestFullscreen) {
+            feature.requestFullscreen();
+        }
+    });
+
+    cards.forEach(function (card) {
+        var button = card.querySelector('.video-card-button');
+        if (button) {
+            button.addEventListener('click', function () {
+                selectCard(card, true);
+                feature.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+        }
+    });
+
+    searchInput.addEventListener('input', function () {
+        var query = searchInput.value.trim().toLowerCase();
+        var visible = 0;
+        cards.forEach(function (card) {
+            var title = (card.dataset.title || '').toLowerCase();
+            var match = !query || title.indexOf(query) !== -1;
+            card.style.display = match ? '' : 'none';
+            if (match) visible++;
+        });
+        emptyState.hidden = visible > 0;
+        feature.classList.toggle('is-hidden', query.length > 0);
+    });
+
+    function openPaymentModal() {
+        if (!modal) return;
+        paymentMessage.textContent = '';
+        paymentMessage.className = 'payment-message';
+        if (!activeTransactionId) {
+            paymentSubmitButton.disabled = false;
+        }
+        modal.classList.add('active');
+        modal.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('modal-open');
+        window.setTimeout(function () {
+            phoneField?.focus();
+        }, 100);
+    }
+
+    function closePaymentModal() {
+        if (!modal) return;
+        modal.classList.remove('active');
+        modal.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('modal-open');
+    }
+
+    function showPaymentMessage(text, ok) {
+        paymentMessage.textContent = text;
+        paymentMessage.className = 'payment-message' + (ok ? ' ok' : '');
+    }
+
+    function normalizePhone(value) {
+        value = value.replace(/[^0-9]/g, '');
+        if (value.length === 9) value = '0' + value;
+        if (value.length === 10 && value[0] === '7') value = '0' + value;
+        return value;
+    }
+
+    function validatePhone(value) {
+        value = value.replace(/[^0-9]/g, '');
+        return value.length === 9 || value.length === 10;
+    }
+
+    async function resolveUhondoAccessUrl(transactionId) {
+        try {
+            const response = await fetch('/api/uhondo-access/create', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': csrfToken,
+                },
+                body: JSON.stringify({ transaction_id: String(transactionId) }),
+            });
+            const data = await response.json();
+            if (response.ok && data.status === 'success' && data.access_url) {
+                return data.access_url;
+            }
+            return data.redirect_url || 'https://uhondo.site/';
+        } catch (error) {
+            console.error('Uhondo access error:', error);
+            return 'https://uhondo.site/';
+        }
+    }
+
+    function stopPolling() {
+        if (pollingInterval) {
+            clearInterval(pollingInterval);
+            pollingInterval = null;
+        }
+        if (countdownInterval) {
+            clearInterval(countdownInterval);
+            countdownInterval = null;
+        }
+    }
+
+    function setPaymentBusy(busy) {
+        paymentSubmitButton.disabled = busy;
+    }
+
+    async function initiatePayment() {
+        var value = phoneField.value.trim();
+        if (!validatePhone(value)) {
+            showPaymentMessage('Tafadhali weka namba ya simu sahihi (07XXXXXXXX au 06XXXXXXXX).', false);
+            return;
+        }
+
+        showPaymentMessage('', false);
+        setPaymentBusy(true);
+
+        try {
+            const response = await fetch('/api/payments/create-order', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': csrfToken,
+                },
+                body: JSON.stringify({
+                    page_id: String(pageId),
+                    buyer_phone: normalizePhone(value),
+                }),
+            });
+            const data = await response.json();
+
+            if (!response.ok || data.status !== 'success') {
+                showPaymentMessage(data.message || 'Imeshindwa kuanzisha malipo. Jaribu tena.', false);
+                setPaymentBusy(false);
+                return;
+            }
+
+            activeTransactionId = data.data.transaction_id;
+            paymentForm.classList.add('is-hidden');
+            paymentWaiting.hidden = false;
+            startPolling(activeTransactionId);
+        } catch (error) {
+            console.error('Payment error:', error);
+            showPaymentMessage('Hitilafu ya mtandao. Jaribu tena.', false);
+            setPaymentBusy(false);
+        }
+    }
+
+    function startPolling(transactionId) {
+        stopPolling();
+        var seconds = 120;
+        var ticks = 0;
+        paymentCountdown.textContent = seconds;
+        paymentProgress.value = seconds;
+        showPaymentMessage('Tunasubiri malipo...', false);
+
+        countdownInterval = setInterval(function () {
+            seconds--;
+            if (seconds < 0) seconds = 0;
+            paymentCountdown.textContent = seconds;
+            paymentProgress.value = seconds;
+            if (activeTransactionId) {
+                showPaymentMessage('Tunasubiri malipo... Muda uliobaki: ' + seconds + 's', false);
+            }
+        }, 1000);
+
+        pollingInterval = setInterval(async function () {
+            ticks++;
+            try {
+                const statusResponse = await fetch('/api/payments/check-status', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': csrfToken,
+                    },
+                    body: JSON.stringify({ transaction_id: transactionId }),
+                });
+
+                if (statusResponse.headers.get('content-type')?.includes('application/json')) {
+                    const statusData = await statusResponse.json();
+                    if (statusResponse.ok && statusData.status === 'success') {
+                        var status = (statusData.payment_status || '').toUpperCase();
+                        if (status === 'COMPLETED') {
+                            stopPolling();
+                            activeTransactionId = null;
+                            showPaymentMessage('Malipo yamekamilika! Unaelekezwa kwenye maudhui kamili...', true);
+                            paymentSubmitButton.innerHTML = 'Imekamilika';
+                            window.setTimeout(async function () {
+                                window.location.href = await resolveUhondoAccessUrl(transactionId);
+                            }, 1500);
+                            return;
+                        }
+                        if (status === 'CANCELLED' || status === 'REJECTED' || status === 'FAILED' || status === 'USERCANCELLED') {
+                            stopPolling();
+                            activeTransactionId = null;
+                            showPaymentMessage('Malipo hayakufaulu. Tafadhali jaribu tena.', false);
+                            resetPaymentForm();
+                            return;
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error('Status check error:', error);
+            }
+
+            if (ticks >= 30) {
+                stopPolling();
+                activeTransactionId = null;
+                showPaymentMessage('Malipo yamechukua muda mrefu. Tafadhali jaribu tena.', false);
+                resetPaymentForm();
+            }
+        }, 4000);
+    }
+
+    function resetPaymentForm() {
+        paymentForm.classList.remove('is-hidden');
+        paymentWaiting.hidden = true;
+        paymentSubmitButton.textContent = 'Lipia {$formattedPrice} TZS';
+        setPaymentBusy(false);
+    }
+
+    document.addEventListener('click', function (event) {
+        if (event.target.closest('[data-close-payment]') || event.target === modal) {
+            closePaymentModal();
+        }
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && modal?.classList.contains('active')) {
+            closePaymentModal();
+        }
+    });
+
+    paymentForm?.addEventListener('submit', function (event) {
+        event.preventDefault();
+        initiatePayment();
+    });
+
+    if (cards.length > 0) {
+        selectCard(cards[0], false);
+    } else {
+        feature.hidden = true;
+        emptyState.hidden = false;
+    }
 </script>
 </body>
 </html>
