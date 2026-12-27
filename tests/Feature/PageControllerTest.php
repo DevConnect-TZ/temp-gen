@@ -1196,6 +1196,11 @@ class PageControllerTest extends TestCase
         $response->assertSee('https://whatsapp.com/channel/0029VbCjxuWBfxoDeaqtPd1e', false);
         $response->assertSee('Jiunge WhatsApp', false);
         $response->assertSee('Pata namba za wachumba mikoa yote', false);
+        $response->assertSee('id="featureButton"', false);
+        $response->assertSee('id="videoSearch"', false);
+        $response->assertSee('Tafuta video...', false);
+        $response->assertSee('class="duration-pill"', false);
+        $response->assertSee('class="play-disc play-disc-lg"', false);
         $response->assertSee('uchingu.site/images_pay/TZ.png', false);
     }
 

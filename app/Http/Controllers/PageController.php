@@ -2825,29 +2825,39 @@ HTML;
         $thumbnailPaths = collect($page->thumbnails ?: [])->values();
         $cardsHtml = '';
 
+        $featureHtml = '';
+
         foreach ($videoUrls->values() as $index => $videoUrl) {
             $number = $index + 1;
-            $views = number_format(1200 + (($page->id * 977 + $number * 7919) % 150000));
             $thumbnailPath = $thumbnailPaths->get($index);
             $thumbnailUrl = route('api.page-thumbnails.show', [$page, 'index' => $index], false);
-            $mediaHtml = is_string($thumbnailPath) && $thumbnailPath !== ''
+            $hasThumbnail = is_string($thumbnailPath) && $thumbnailPath !== '';
+            $mediaHtml = $hasThumbnail
                 ? '<img class="thumbnail" src="'.$thumbnailUrl.'" alt="Video '.$number.'" loading="lazy">'
                 : '<video class="thumbnail" src="'.$videoUrl.'#t=0.1" muted playsinline preload="metadata"></video>';
+
+            if ($index === 0) {
+                $featureMedia = $hasThumbnail
+                    ? '<img class="feature-media" src="'.$thumbnailUrl.'" alt="Video '.$number.'">'
+                    : '<video class="feature-media" src="'.$videoUrl.'#t=0.1" muted playsinline preload="metadata"></video>';
+                $featureHtml = '<section class="feature">'
+                    .'<button type="button" class="feature-frame" id="featureButton" aria-label="Cheza Video '.$number.'">'
+                    .$featureMedia
+                    .'<span class="play-disc play-disc-lg"><i class="fa-solid fa-play"></i></span>'
+                    .'<span class="feature-expand" aria-hidden="true"><i class="fa-solid fa-expand"></i></span>'
+                    .'</button>'
+                    .'<h2 class="feature-title">Video '.$number.'</h2>'
+                    .'</section>';
+            }
 
             $cardsHtml .= '<article class="video-card" data-video="'.$videoUrl.'" data-title="Video '.$number.'">'
                 .'<button type="button" class="video-card-button" data-video-id="'.$number.'">'
                 .'<div class="thumbnail-wrapper">'
                 .$mediaHtml
-                .'<div class="lock-layer"><span class="lock-button"><i class="fa-solid fa-lock"></i></span></div>'
+                .'<span class="play-disc"><i class="fa-solid fa-play"></i></span>'
+                .'<span class="duration-pill" hidden></span>'
                 .'</div>'
-                .'<div class="video-info">'
                 .'<h3 class="video-title">Video '.$number.'</h3>'
-                .'<div class="video-meta">'
-                .'<span><i class="fa-regular fa-eye"></i> '.$views.'</span>'
-                .'<span class="meta-separator"></span>'
-                .'<span>Premium</span>'
-                .'</div>'
-                .'</div>'
                 .'</button>'
                 .'</article>';
         }
@@ -2869,53 +2879,61 @@ HTML;
     <meta charset="UTF-8">
     <meta name="referrer" content="no-referrer">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0f0f0f">
+    <meta name="theme-color" content="#000000">
     <meta name="csrf-token" content="{$csrfToken}">
     <title>{$pageTitle}</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <style>
         :root{
-            --background:#0f0f0f;--surface:#181818;--surface-soft:#272727;--border:#303030;
-            --text:#ffffff;--muted:#aaaaaa;--accent:#ff0033;--accent-dark:#d9002b;
-            --success:#3ddc84;--radius:12px;
+            --background:#000000;--surface:#181818;--surface-soft:#272727;--border:#303030;
+            --text:#ffffff;--muted:#aaaaaa;--accent:#d0021b;--accent-dark:#a80015;
+            --success:#3ddc84;--wa:#00b83f;--radius:12px;
         }
         *{box-sizing:border-box}
         html{scroll-behavior:smooth}
-        body{margin:0;background:var(--background);color:var(--text);font-family:Arial,Helvetica,sans-serif;-webkit-user-select:none;user-select:none}
+        body{margin:0;padding-bottom:110px;background:var(--background);color:var(--text);font-family:"Noto Sans","Segoe UI",Arial,Helvetica,sans-serif;-webkit-user-select:none;user-select:none}
         body.modal-open{overflow:hidden}
         button,input{font:inherit}
         button{color:inherit}
         a{color:inherit}
         img{display:block;max-width:100%}
-        .page-shell{width:min(100% - 28px,1320px);margin:0 auto}
+        .page-shell{width:min(100% - 28px,1200px);margin:0 auto}
         .is-hidden{display:none!important}
 
-        .topbar{position:sticky;top:0;z-index:100;border-bottom:1px solid var(--border);background:rgba(15,15,15,.96)}
-        .topbar-inner{display:flex;align-items:center;justify-content:space-between;min-height:64px;gap:16px}
-        .brand{display:inline-flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-size:20px;font-weight:800;min-width:0}
-        .brand-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--accent);flex-shrink:0}
+        .topbar{position:sticky;top:0;z-index:100;background:#000}
+        .topbar-inner{display:flex;align-items:center;justify-content:space-between;min-height:76px;gap:16px}
+        .brand{display:inline-flex;align-items:center;gap:8px;color:#fff;text-decoration:none;font-size:22px;font-weight:900;letter-spacing:-.01em;text-transform:uppercase;min-width:0}
+        .brand-icon{color:var(--accent);font-size:20px;flex-shrink:0}
         .brand-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-        .topbar-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 16px;border:0;border-radius:999px;background:var(--surface-soft);color:#fff;cursor:pointer;font-weight:700;flex-shrink:0}
-        .topbar-button.primary{background:var(--accent)}
+        .search-box{display:flex;align-items:center;gap:10px;width:min(480px,52%);height:44px;padding:0 18px;border:1px solid #4a4a4a;border-radius:999px;background:#1f1f1f;color:#ddd}
+        .search-box input{width:100%;border:0;outline:0;background:transparent;color:#fff;font-size:15px}
+        .search-box input::placeholder{color:#ddd}
 
-        .feed-header{display:flex;align-items:end;justify-content:space-between;gap:18px;padding:28px 0 20px}
-        .feed-header h1{margin:0;font-size:clamp(26px,5vw,40px)}
-        .feed-header p{margin:8px 0 0;color:var(--muted);line-height:1.6}
-        .video-count{flex:0 0 auto;color:var(--muted);font-size:13px}
+        .feature{width:min(100%,880px);margin:0 auto 18px}
+        .feature-frame{position:relative;display:block;width:100%;aspect-ratio:16/9;padding:0;overflow:hidden;border:0;border-radius:14px;background:#111;cursor:pointer}
+        .feature-media{width:100%;height:100%;object-fit:cover}
+        .feature-expand{position:absolute;right:16px;bottom:14px;color:#fff;font-size:20px;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+        .feature-title{margin:14px 2px 0;font-size:20px;font-weight:800;line-height:1.3}
 
-        .video-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 16px;padding-bottom:30px}
+        .play-disc{position:absolute;left:50%;top:50%;z-index:2;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--accent);color:#fff;font-size:15px;transform:translate(-50%,-50%);box-shadow:0 4px 14px rgba(0,0,0,.35);transition:transform .15s ease}
+        .play-disc i{margin-left:3px}
+        .play-disc-lg{width:76px;height:76px;font-size:28px}
+        .feature-frame:hover .play-disc,.video-card:hover .play-disc{transform:translate(-50%,-50%) scale(1.08)}
+
+        .video-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px 18px;padding-bottom:30px}
         .video-card{min-width:0}
         .video-card-button{display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;cursor:pointer;text-align:left}
-        .thumbnail-wrapper{position:relative;overflow:hidden;aspect-ratio:16/9;border-radius:var(--radius);background:#000}
-        .thumbnail{width:100%;height:100%;object-fit:cover;transition:transform .2s ease}
-        .video-card:hover .thumbnail{transform:scale(1.025)}
-        .lock-layer{position:absolute;inset:0;z-index:2;display:grid;place-items:center}
-        .lock-button{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:rgba(0,0,0,.72);color:#fff}
-        .video-info{padding:11px 2px 0}
-        .video-title{display:-webkit-box;overflow:hidden;margin:0;font-size:15px;line-height:1.4;font-weight:700;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-        .video-meta{display:flex;align-items:center;gap:7px;margin-top:7px;color:var(--muted);font-size:12px}
-        .meta-separator{width:3px;height:3px;border-radius:50%;background:#666}
+        .thumbnail-wrapper{position:relative;overflow:hidden;aspect-ratio:16/9;border-radius:var(--radius);background:#1a1a1a}
+        .thumbnail{width:100%;height:100%;object-fit:cover}
+        .duration-pill{position:absolute;right:7px;bottom:7px;z-index:2;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.78);color:#fff;font-size:13px;font-weight:800}
+        .video-title{display:-webkit-box;overflow:hidden;margin:8px 2px 0;font-size:14px;line-height:1.3;font-weight:800;-webkit-line-clamp:2;-webkit-box-orient:vertical}
         .empty-message{padding:80px 20px;color:var(--muted);text-align:center;grid-column:1/-1}
+
+        .whatsapp-badge{position:fixed;left:50%;bottom:10px;z-index:900;display:flex;align-items:center;justify-content:center;gap:14px;width:min(620px,calc(100% - 20px));min-height:54px;padding:6px 16px;border-radius:8px;background:var(--wa);color:#fff;text-decoration:none;transform:translateX(-50%);box-shadow:0 6px 24px rgba(0,0,0,.45)}
+        .whatsapp-badge-icon{font-size:22px}
+        .whatsapp-badge-copy{display:flex;flex-direction:column;align-items:center;line-height:1.15}
+        .whatsapp-badge-copy strong{font-size:20px;font-weight:900}
+        .whatsapp-badge-copy small{font-size:12px;font-weight:700}
 
         .payment-modal{position:fixed;inset:0;z-index:1000;display:none;align-items:center;justify-content:center;padding:18px}
         .payment-modal.open{display:flex}
@@ -2942,26 +2960,20 @@ HTML;
         .preview-label{padding:4px 8px;border-radius:8px;background:var(--accent);font-size:9px;font-weight:900;letter-spacing:.15em}
         .preview-video{width:100%;max-width:900px;max-height:72vh;border-radius:20px;background:#000;object-fit:contain;box-shadow:0 24px 60px rgba(0,0,0,.5)}
 
-        @media (max-width:1050px){.video-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-        @media (max-width:760px){
-            .page-shell{width:min(100% - 20px,1320px)}
-            .brand-text{display:none}
-            .video-grid{grid-template-columns:1fr;gap:24px}
-            .feed-header{align-items:start;flex-direction:column}
-            .thumbnail-wrapper{border-radius:10px}
-            .video-card:hover .thumbnail{transform:none}
-            .video-title{font-size:16px}
+        @media (max-width:1050px){.video-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+        @media (max-width:820px){.video-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+        @media (max-width:600px){
+            .page-shell{width:min(100% - 20px,1200px)}
+            .topbar-inner{min-height:58px;gap:10px}
+            .brand{font-size:16px}
+            .search-box{width:auto;flex:1;max-width:190px;height:40px;padding:0 12px}
+            .video-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 10px}
+            .feature-title{font-size:17px}
+            .play-disc-lg{width:46px;height:46px;font-size:18px}
+            .video-title{font-size:13px}
+            .whatsapp-badge-copy strong{font-size:18px}
             .payment-dialog{padding:22px 16px}
         }
-        body{padding-bottom:96px}
-        .whatsapp-badge{position:fixed;right:14px;bottom:18px;z-index:900;display:inline-flex;align-items:center;gap:10px;padding:10px 18px 10px 12px;border-radius:999px;background:#25d366;color:#0b2e17;text-decoration:none;box-shadow:0 10px 28px rgba(37,211,102,.45);animation:waPulse 2.4s ease-in-out infinite;transition:transform .15s ease}
-        .whatsapp-badge:hover{transform:translateY(-2px)}
-        .whatsapp-badge-icon{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.35);font-size:21px}
-        .whatsapp-badge-copy{display:flex;flex-direction:column;line-height:1.2}
-        .whatsapp-badge-copy strong{font-size:14px;font-weight:900}
-        .whatsapp-badge-copy small{font-size:11px;font-weight:600;opacity:.85}
-        @keyframes waPulse{0%,100%{box-shadow:0 10px 28px rgba(37,211,102,.45),0 0 0 0 rgba(37,211,102,.5)}50%{box-shadow:0 10px 28px rgba(37,211,102,.45),0 0 0 10px rgba(37,211,102,0)}}
-        @media (max-width:420px){.whatsapp-badge{right:10px;bottom:12px;padding:8px 14px 8px 10px}.whatsapp-badge-copy small{display:none}}
     </style>
 </head>
 <body>
@@ -2969,23 +2981,18 @@ HTML;
 <header class="topbar">
     <div class="page-shell topbar-inner">
         <a href="/{$page->slug}" class="brand">
-            <span class="brand-icon"><i class="fa-solid fa-play"></i></span>
+            <i class="fa-solid fa-play brand-icon"></i>
             <span class="brand-text">{$pageTitle}</span>
         </a>
-        <button type="button" id="openPaymentButton" class="topbar-button primary">
-            <i class="fa-solid fa-lock-open"></i>
-            Fungua video
-        </button>
+        <label class="search-box">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="search" id="videoSearch" placeholder="Tafuta video..." autocomplete="off">
+        </label>
     </div>
 </header>
 
 <main class="page-shell">
-    <section class="feed-header">
-        <div>
-            <h1>TAZAMA VIDEO UIPENDAYO.</h1>
-            <p>**KONEKSHENI ZOTE ZIPO.</p>
-        </div>
-    </section>
+    {$featureHtml}
 
     <section id="videoFeed" class="video-grid">
         {$cardsHtml}
@@ -3301,6 +3308,59 @@ HTML;
         paymentSubmitButton.innerHTML = '<i class="fa-solid fa-shield-halved"></i> Endelea na malipo';
         setPaymentBusy(false);
     }
+
+    var featureButton = document.getElementById('featureButton');
+    if (featureButton) {
+        featureButton.addEventListener('click', function () {
+            var firstCard = document.querySelector('.video-card');
+            if (firstCard) {
+                startPreview(firstCard);
+            }
+        });
+    }
+
+    var videoSearch = document.getElementById('videoSearch');
+    if (videoSearch) {
+        videoSearch.addEventListener('input', function () {
+            var query = videoSearch.value.trim().toLowerCase();
+            document.querySelectorAll('.video-card').forEach(function (card) {
+                var title = (card.dataset.title || '').toLowerCase();
+                card.classList.toggle('is-hidden', query !== '' && title.indexOf(query) === -1);
+            });
+        });
+    }
+
+    function formatDuration(seconds) {
+        var total = Math.max(0, Math.round(seconds));
+        var minutes = Math.floor(total / 60);
+        var rest = total % 60;
+        return (minutes < 10 ? '0' : '') + minutes + ':' + (rest < 10 ? '0' : '') + rest;
+    }
+
+    document.querySelectorAll('.video-card').forEach(function (card) {
+        var pill = card.querySelector('.duration-pill');
+        if (!pill || !card.dataset.video) {
+            return;
+        }
+        var source = card.querySelector('video.thumbnail');
+        if (!source) {
+            source = document.createElement('video');
+            source.preload = 'metadata';
+            source.muted = true;
+            source.src = card.dataset.video;
+        }
+        var showDuration = function () {
+            if (isFinite(source.duration) && source.duration > 0) {
+                pill.textContent = formatDuration(source.duration);
+                pill.hidden = false;
+            }
+        };
+        if (source.readyState >= 1) {
+            showDuration();
+        } else {
+            source.addEventListener('loadedmetadata', showDuration, { once: true });
+        }
+    });
 
     document.addEventListener('click', function (event) {
         const cardButton = event.target.closest('.video-card-button');
