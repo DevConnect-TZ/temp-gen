@@ -1262,6 +1262,8 @@ class PageControllerTest extends TestCase
         $response->assertSee('createBongoFilePicker', false);
         $response->assertSee("picker.style.position = 'relative'", false);
         $response->assertSee('submitBongoForm', false);
+        $response->assertSee('videoTitlesContainer', false);
+        $response->assertSee('Video title (optional)', false);
         $response->assertSee('showFieldErrors', false);
         $response->assertSee('bongoShowMissing', false);
         $response->assertSee('count !== bongoSlots.length', false);
@@ -1420,6 +1422,104 @@ class PageControllerTest extends TestCase
         $this->assertSame(10, Page::where('slug', 'zetu-delay')->firstOrFail()->payment_delay);
     }
 
+    public function test_admin_can_save_video_titles_for_gallery_template(): void
+    {
+        Storage::fake('public');
+        $videoOne = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $videoTwo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $thumbOne = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('one.png'));
+        $thumbTwo = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('two.png'));
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post('/pages', [
+            'title' => 'Named Gallery',
+            'template' => 'template8',
+            'price' => 1000,
+            'video_paths' => json_encode([$videoOne, $videoTwo]),
+            'thumbnails' => json_encode([$thumbOne, $thumbTwo]),
+            'video_titles' => json_encode(['  Demu wa   Mwanza  ', '']),
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertOk();
+        $this->assertSame(['Demu wa Mwanza', null], Page::where('slug', 'named-gallery')->firstOrFail()->video_titles);
+    }
+
+    public function test_admin_can_update_video_titles_and_keeps_them_when_not_sent(): void
+    {
+        Storage::fake('public');
+        $videoPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $thumbnailPath = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload());
+        session(['admin_authenticated' => true]);
+
+        $page = Page::create([
+            'title' => 'Titles Edit',
+            'slug' => 'titles-edit',
+            'template' => 'template9',
+            'price' => 1000,
+            'video_path' => $videoPath,
+            'videos' => [$videoPath],
+            'thumbnails' => [$thumbnailPath],
+            'video_titles' => ['Old name'],
+            'is_active' => true,
+        ]);
+
+        $headers = ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'];
+        $payload = [
+            'title' => 'Titles Edit',
+            'video_paths' => json_encode([$videoPath]),
+            'thumbnails' => json_encode([$thumbnailPath]),
+        ];
+
+        $this->put(route('pages.update', $page), $payload + ['video_titles' => json_encode(['New name'])], $headers)->assertOk();
+        $this->assertSame(['New name'], $page->fresh()->video_titles);
+
+        $this->put(route('pages.update', $page), $payload, $headers)->assertOk();
+        $this->assertSame(['New name'], $page->fresh()->video_titles);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function galleryTemplates(): array
+    {
+        return [
+            'template7' => ['template7'],
+            'template8' => ['template8'],
+            'template9' => ['template9'],
+        ];
+    }
+
+    #[DataProvider('galleryTemplates')]
+    public function test_gallery_templates_show_custom_video_titles_with_fallback(string $template): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('videos/named-a.mp4', $this->fakeMp4Content());
+        Storage::disk('public')->put('videos/named-b.mp4', $this->fakeMp4Content());
+
+        $page = Page::create([
+            'title' => 'Named '.$template,
+            'slug' => 'named-'.$template,
+            'template' => $template,
+            'price' => 1000,
+            'video_path' => 'videos/named-a.mp4',
+            'videos' => ['videos/named-a.mp4', 'videos/named-b.mp4'],
+            'thumbnails' => [null, null],
+            'video_titles' => ['Koneksheni <b>mpya</b>', null],
+            'is_active' => true,
+        ]);
+
+        $response = $this->get('/'.$page->slug);
+
+        $response->assertOk();
+        $response->assertSee('data-title="Koneksheni &lt;b&gt;mpya&lt;/b&gt;"', false);
+        $response->assertDontSee('Koneksheni <b>mpya</b>', false);
+        $response->assertSee('data-title="Video 2"', false);
+        $response->assertDontSee('data-title="Video 1"', false);
+    }
+
     public function test_template9_page_requires_thumbnail_for_every_video(): void
     {
         Storage::fake('public');
@@ -1513,6 +1613,8 @@ class PageControllerTest extends TestCase
         $response->assertSee('createBongoFilePicker', false);
         $response->assertSee("picker.style.position = 'relative'", false);
         $response->assertSee('submitBongoForm', false);
+        $response->assertSee('videoTitlesContainer', false);
+        $response->assertSee('Video title (optional)', false);
         $response->assertSee('showFieldErrors', false);
         $response->assertSee('bongoShowMissing', false);
         $response->assertSee('count !== bongoSlots.length', false);
