@@ -913,7 +913,7 @@ class PageControllerTest extends TestCase
         $response->assertSee('/api/payments/create-order');
         $response->assertSee('/api/payments/check-status');
         $response->assertSee('openSheet();', false);
-        $response->assertSee('}, 6000);', false);
+        $response->assertSee('var previewMilliseconds = 6000;', false);
         $response->assertDontSee('Inacheza kwa sekunde 3', false);
         $response->assertSee('Tafuta videos hapa');
     }
@@ -1037,12 +1037,13 @@ class PageControllerTest extends TestCase
         $response = $this->get('/'.$page->slug);
 
         $response->assertOk();
-        $response->assertSee('/api/page-thumbnails/'.$page->slug.'/0', false);
-        $response->assertSee('poster="', false);
-        $response->assertSee('previewVideo', false);
-        $response->assertSee('previewOverlay', false);
+        $response->assertSee('<img class="thumb-img" src="/api/page-thumbnails/'.$page->slug.'/0"', false);
+        $response->assertDontSee('<video class="thumb-video"', false);
+        $response->assertDontSee('id="previewOverlay"', false);
         $response->assertSee('startPreview', false);
-        $response->assertSee('3000', false);
+        $response->assertSee("player.className = 'inline-player'", false);
+        $response->assertSee("player.addEventListener('playing'", false);
+        $response->assertSee('var previewMilliseconds = 3000;', false);
         $response->assertSee('finishPreview', false);
         $response->assertDontSee('<span class="preview-label">PREVIEW</span>', false);
         $response->assertSee('class="pin-wait"', false);
@@ -1052,6 +1053,28 @@ class PageControllerTest extends TestCase
         $response->assertSee('pw-result-wrap-success', false);
         $response->assertSee('pw-result-wrap-failed', false);
         $response->assertSee('@keyframes pwShake', false);
+    }
+
+    public function test_public_bongoconnection_page_falls_back_to_video_frame_without_thumbnail(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('videos/no-thumb.mp4', $this->fakeMp4Content());
+
+        $page = Page::create([
+            'title' => 'No Thumb Gallery',
+            'slug' => 'no-thumb-gallery',
+            'template' => 'template7',
+            'price' => 1000,
+            'video_path' => 'videos/no-thumb.mp4',
+            'videos' => ['videos/no-thumb.mp4'],
+            'is_active' => true,
+        ]);
+
+        $response = $this->get('/'.$page->slug);
+
+        $response->assertOk();
+        $response->assertSee('<video class="thumb-video" src="/api/page-videos/'.$page->slug.'/stream?index=0#t=0.1"', false);
+        $response->assertDontSee('<img class="thumb-img"', false);
     }
 
     public function test_thumbnail_stream_serves_uploaded_image(): void
@@ -1368,7 +1391,7 @@ class PageControllerTest extends TestCase
     public static function previewDelayTemplates(): array
     {
         return [
-            'template7' => ['template7', '}, 7000);'],
+            'template7' => ['template7', 'var previewMilliseconds = 7000;'],
             'template8' => ['template8', '}, 7000);'],
             'template9' => ['template9', 'var previewSeconds = 7;'],
         ];

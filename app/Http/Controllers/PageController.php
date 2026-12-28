@@ -4177,14 +4177,15 @@ HTML;
             $videoTitle = $this->videoDisplayTitle($page, $index);
             $views = number_format(1200 + (($page->id * 977 + $number * 7919) % 150000));
             $thumbnailPath = $thumbnailPaths->get($index);
-            $posterAttr = is_string($thumbnailPath) && $thumbnailPath !== ''
-                ? ' poster="'.route('api.page-thumbnails.show', [$page, 'index' => $index], false).'"'
-                : '';
+            $thumbMediaHtml = is_string($thumbnailPath) && $thumbnailPath !== ''
+                ? '<img class="thumb-img" src="'.route('api.page-thumbnails.show', [$page, 'index' => $index], false).'" alt="'.$videoTitle.'" loading="lazy">'
+                : '<video class="thumb-video" src="'.$videoUrl.'#t=0.1" muted playsinline preload="metadata" tabindex="-1"></video>';
             $cardsHtml .= '<div class="video-card" data-index="'.$index.'" data-title="'.$videoTitle.'" data-video="'.$videoUrl.'">'
                 .'<div class="card-thumb">'
-                .'<video class="thumb-video" src="'.$videoUrl.'#t=0.1"'.$posterAttr.' muted playsinline preload="metadata" tabindex="-1"></video>'
+                .$thumbMediaHtml
                 .'<div class="thumb-shade"></div>'
                 .'<div class="badge-premium"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 19h20v3H2v-3zm1-7l4-8 5 5 4-8 4 8-5 4-5-3-4 4-3-2z"/></svg> PREMIUM</div>'
+                .'<span class="inline-progress" aria-hidden="true"></span>'
                 .'<div class="lock-wrap"><div class="lock-circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></div></div>'
                 .'</div>'
                 .'<div class="card-body">'
@@ -4359,7 +4360,11 @@ HTML;
         }
         .video-card:hover{transform:translateY(-4px);border-color:rgba(162,22,110,.22);box-shadow:0 10px 24px rgba(15,23,42,.09)}
         .card-thumb{position:relative;height:176px;overflow:hidden;background:#0f172a}
-        .thumb-video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+        .thumb-video,.thumb-img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+        .inline-player{position:absolute;inset:0;z-index:3;width:100%;height:100%;object-fit:cover;background:#000}
+        .inline-progress{position:absolute;left:0;bottom:0;z-index:4;width:0;height:3px;background:#22c55e;opacity:0}
+        .video-card.is-counting .inline-progress{opacity:1;width:100%;transition:width var(--preview-duration,3s) linear}
+        .video-card.is-playing .thumb-shade,.video-card.is-playing .lock-wrap,.video-card.is-playing .badge-premium{display:none}
         .thumb-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.06),rgba(0,0,0,.34))}
         .badge-premium{
             position:absolute;top:12px;right:12px;z-index:10;
@@ -4512,33 +4517,6 @@ HTML;
         @keyframes spin{to{transform:rotate(360deg)}}
         {$pinWaitCss}
 
-        .preview-overlay{
-            position:fixed;inset:0;z-index:120;
-            display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
-            padding:20px;
-            background:rgba(2,6,23,.94);
-            backdrop-filter:blur(6px);
-        }
-        .preview-close{
-            position:absolute;top:16px;right:16px;
-            display:flex;align-items:center;justify-content:center;
-            width:42px;height:42px;border-radius:50%;
-            border:1px solid rgba(255,255,255,.25);
-            background:rgba(255,255,255,.1);color:#fff;
-            font-size:24px;line-height:1;cursor:pointer;
-        }
-        .preview-head{display:flex;align-items:center;gap:10px;color:#fff;font-size:14px;font-weight:800}
-        .preview-label{
-            padding:4px 8px;border-radius:8px;
-            background:linear-gradient(135deg,#a2166e,#153bf9);
-            font-size:9px;font-weight:900;letter-spacing:.15em;
-        }
-        .preview-video{
-            width:100%;max-width:900px;max-height:72vh;
-            border-radius:20px;background:#000;object-fit:contain;
-            box-shadow:0 24px 60px rgba(0,0,0,.5);
-        }
-        .preview-note{color:rgba(255,255,255,.7);font-size:12px;font-weight:600}
 
         @media (min-width:768px){
             .glass-nav{padding:20px 24px}
@@ -4610,14 +4588,6 @@ HTML;
         </div>
     </div>
 </main>
-
-<div class="preview-overlay is-hidden" id="previewOverlay">
-    <button type="button" class="preview-close" onclick="closePreview()" aria-label="Funga">&times;</button>
-    <div class="preview-head">
-        <span id="previewTitle"></span>
-    </div>
-    <video id="previewVideo" class="preview-video" playsinline preload="auto"></video>
-</div>
 
 <div class="overlay" id="overlay" onclick="closeSheet()"></div>
 
@@ -4704,10 +4674,9 @@ HTML;
     var pollingInterval = null;
     var countdownInterval = null;
     var activeTransactionId = null;
-    var previewOverlay = document.getElementById('previewOverlay');
-    var previewVideo = document.getElementById('previewVideo');
-    var previewTitle = document.getElementById('previewTitle');
     var previewTimer = null;
+    var playingCard = null;
+    var previewMilliseconds = {$previewMilliseconds};
 
     function startPreview(card) {
         var url = card.dataset.video;
@@ -4715,46 +4684,79 @@ HTML;
             openSheet();
             return;
         }
+        if (playingCard === card) {
+            return;
+        }
 
-        previewTitle.textContent = card.dataset.title || '';
-        previewOverlay.classList.remove('is-hidden');
-        previewVideo.src = url;
-        try {
-            previewVideo.currentTime = 0;
-        } catch (e) {}
-        previewVideo.muted = false;
+        stopInlinePreview();
 
-        var playPromise = previewVideo.play();
+        var thumb = card.querySelector('.card-thumb');
+        var player = document.createElement('video');
+        player.className = 'inline-player';
+        player.src = url;
+        player.playsInline = true;
+        player.setAttribute('playsinline', '');
+        player.setAttribute('webkit-playsinline', '');
+        player.preload = 'auto';
+        player.muted = false;
+        thumb.appendChild(player);
+
+        card.style.setProperty('--preview-duration', (previewMilliseconds / 1000) + 's');
+        playingCard = card;
+        card.classList.add('is-playing');
+
+        player.addEventListener('playing', function () {
+            if (playingCard !== card || card.classList.contains('is-counting')) {
+                return;
+            }
+            void card.offsetWidth;
+            card.classList.add('is-counting');
+            if (previewTimer) {
+                clearTimeout(previewTimer);
+            }
+            previewTimer = setTimeout(function () {
+                stopInlinePreview();
+                openSheet();
+            }, previewMilliseconds);
+        });
+
+        var playPromise = player.play();
         if (playPromise && playPromise.catch) {
             playPromise.catch(function () {
-                previewVideo.muted = true;
-                previewVideo.play().catch(function () {});
+                player.muted = true;
+                player.play().catch(function () {});
             });
         }
 
-        if (previewTimer) {
-            clearTimeout(previewTimer);
-        }
         previewTimer = setTimeout(function () {
-            finishPreview();
+            stopInlinePreview();
             openSheet();
-        }, {$previewMilliseconds});
+        }, Math.max(previewMilliseconds, 15000));
     }
 
-    function finishPreview() {
+    function stopInlinePreview() {
         if (previewTimer) {
             clearTimeout(previewTimer);
             previewTimer = null;
         }
-        try {
-            previewVideo.pause();
-            previewVideo.currentTime = 0;
-        } catch (e) {}
-        previewOverlay.classList.add('is-hidden');
+        if (!playingCard) {
+            return;
+        }
+        var player = playingCard.querySelector('.inline-player');
+        if (player) {
+            try {
+                player.pause();
+            } catch (e) {}
+            player.removeAttribute('src');
+            player.load();
+            player.remove();
+        }
+        playingCard.classList.remove('is-playing', 'is-counting');
+        playingCard = null;
     }
 
-    function closePreview() {
-        finishPreview();
+    function finishPreview() {
+        stopInlinePreview();
     }
 
     function showSection(section) {
@@ -4992,20 +4994,30 @@ HTML;
         });
     });
 
-    document.querySelectorAll('.thumb-video').forEach(function (video) {
-        video.addEventListener('loadedmetadata', function () {
-            if (!isFinite(video.duration)) {
+    allCards.forEach(function (card) {
+        var video = card.querySelector('.thumb-video');
+        if (!video) {
+            video = document.createElement('video');
+            video.preload = 'metadata';
+            video.muted = true;
+            video.src = card.dataset.video;
+        }
+        var showDuration = function () {
+            if (!isFinite(video.duration) || video.duration <= 0) {
                 return;
             }
             var mins = Math.floor(video.duration / 60);
-            var secs = Math.round(video.duration % 60);
-            var label = mins + ':' + String(secs).padStart(2, '0');
-            var card = video.closest('.video-card');
-            var el = card ? card.querySelector('.duration') : null;
+            var secs = Math.floor(video.duration % 60);
+            var el = card.querySelector('.duration');
             if (el) {
-                el.textContent = label;
+                el.textContent = mins + ':' + String(secs).padStart(2, '0');
             }
-        });
+        };
+        if (video.readyState >= 1) {
+            showDuration();
+        } else {
+            video.addEventListener('loadedmetadata', showDuration, { once: true });
+        }
     });
 
     function renderPagination() {
