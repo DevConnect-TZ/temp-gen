@@ -50,9 +50,11 @@ class PageController extends Controller
             $rules['video_path'] = ['required_without_all:video,video_paths', 'nullable', 'string', 'regex:/^videos\/[a-zA-Z0-9_.-]+\.(mp4|webm|ogv)$/'];
             $rules['video_paths'] = ['nullable', 'string', 'json'];
             $rules['thumbnails'] = ['nullable', 'string', 'json'];
+            $rules['video_titles'] = ['nullable', 'string', 'json'];
         }
 
         $validated = $request->validate($rules);
+        unset($validated['video_titles']);
 
         // Generate unique slug
         $baseSlug = Str::slug($request->title);
@@ -112,6 +114,8 @@ class PageController extends Controller
                     if ($providedThumbnails->count() !== count($validated['videos'])) {
                         return $this->failureResponse($request, 'Each video must have a thumbnail. Please upload a thumbnail for every video slot.');
                     }
+
+                    $validated['video_titles'] = $this->resolveVideoTitles($request, count($validated['videos'])) ?? [];
                 }
             }
         }
@@ -184,9 +188,11 @@ class PageController extends Controller
             $rules['video_path'] = ['nullable', 'string', 'regex:/^videos\/[a-zA-Z0-9_.-]+\.(mp4|webm|ogv)$/'];
             $rules['video_paths'] = ['nullable', 'string', 'json'];
             $rules['thumbnails'] = ['nullable', 'string', 'json'];
+            $rules['video_titles'] = ['nullable', 'string', 'json'];
         }
 
         $validated = $request->validate($rules);
+        unset($validated['video_titles']);
         $validated['is_active'] = $request->has('is_active');
 
         // Handle video replacement for custom/tiktok/reel templates (immediate upload or fallback direct file)
@@ -256,6 +262,11 @@ class PageController extends Controller
 
                     if ($providedThumbnails->count() !== count($validated['videos'])) {
                         return $this->failureResponse($request, 'Each video must have a thumbnail. Please upload a thumbnail for every video slot.');
+                    }
+
+                    $videoTitles = $this->resolveVideoTitles($request, count($validated['videos']));
+                    if ($videoTitles !== null) {
+                        $validated['video_titles'] = $videoTitles;
                     }
                 }
             }
@@ -2829,35 +2840,36 @@ HTML;
 
         foreach ($videoUrls->values() as $index => $videoUrl) {
             $number = $index + 1;
+            $videoTitle = $this->videoDisplayTitle($page, $index);
             $thumbnailPath = $thumbnailPaths->get($index);
             $thumbnailUrl = route('api.page-thumbnails.show', [$page, 'index' => $index], false);
             $hasThumbnail = is_string($thumbnailPath) && $thumbnailPath !== '';
             $mediaHtml = $hasThumbnail
-                ? '<img class="thumbnail" src="'.$thumbnailUrl.'" alt="Video '.$number.'" loading="lazy">'
+                ? '<img class="thumbnail" src="'.$thumbnailUrl.'" alt="'.$videoTitle.'" loading="lazy">'
                 : '<video class="thumbnail" src="'.$videoUrl.'#t=0.1" muted playsinline preload="metadata"></video>';
 
             if ($index === 0) {
                 $featureMedia = $hasThumbnail
-                    ? '<img class="feature-media" src="'.$thumbnailUrl.'" alt="Video '.$number.'">'
+                    ? '<img class="feature-media" src="'.$thumbnailUrl.'" alt="'.$videoTitle.'">'
                     : '<video class="feature-media" src="'.$videoUrl.'#t=0.1" muted playsinline preload="metadata"></video>';
                 $featureHtml = '<section class="feature">'
-                    .'<button type="button" class="feature-frame" id="featureButton" aria-label="Cheza Video '.$number.'">'
+                    .'<button type="button" class="feature-frame" id="featureButton" aria-label="Cheza '.$videoTitle.'">'
                     .$featureMedia
                     .'<span class="play-disc play-disc-lg"><i class="fa-solid fa-play"></i></span>'
                     .'<span class="feature-expand" aria-hidden="true"><i class="fa-solid fa-expand"></i></span>'
                     .'</button>'
-                    .'<h2 class="feature-title">Video '.$number.'</h2>'
+                    .'<h2 class="feature-title">'.$videoTitle.'</h2>'
                     .'</section>';
             }
 
-            $cardsHtml .= '<article class="video-card" data-video="'.$videoUrl.'" data-title="Video '.$number.'">'
+            $cardsHtml .= '<article class="video-card" data-video="'.$videoUrl.'" data-title="'.$videoTitle.'">'
                 .'<button type="button" class="video-card-button" data-video-id="'.$number.'">'
                 .'<div class="thumbnail-wrapper">'
                 .$mediaHtml
                 .'<span class="play-disc"><i class="fa-solid fa-play"></i></span>'
                 .'<span class="duration-pill" hidden></span>'
                 .'</div>'
-                .'<h3 class="video-title">Video '.$number.'</h3>'
+                .'<h3 class="video-title">'.$videoTitle.'</h3>'
                 .'</button>'
                 .'</article>';
         }
@@ -3447,23 +3459,24 @@ HTML;
 
         foreach ($videoUrls->values() as $index => $videoUrl) {
             $number = $index + 1;
+            $videoTitle = $this->videoDisplayTitle($page, $index);
             $views = number_format(1200 + (($page->id * 977 + $number * 7919) % 150000));
             $thumbnailPath = $thumbnailPaths->get($index);
             $posterUrl = route('api.page-thumbnails.show', [$page, 'index' => $index], false);
             $hasThumbnail = is_string($thumbnailPath) && $thumbnailPath !== '';
             $mediaHtml = $hasThumbnail
-                ? '<img class="card-thumb-img" src="'.$posterUrl.'" alt="Video '.$number.'" loading="lazy">'
+                ? '<img class="card-thumb-img" src="'.$posterUrl.'" alt="'.$videoTitle.'" loading="lazy">'
                 : '<video class="card-thumb-img" src="'.$videoUrl.'#t=0.1" muted playsinline preload="metadata"></video>';
             $posterAttr = $hasThumbnail ? ' data-poster="'.$posterUrl.'"' : '';
 
-            $cardsHtml .= '<article class="video-card" data-video="'.$videoUrl.'" data-title="Video '.$number.'" data-index="'.$index.'"'.$posterAttr.'>'
+            $cardsHtml .= '<article class="video-card" data-video="'.$videoUrl.'" data-title="'.$videoTitle.'" data-index="'.$index.'"'.$posterAttr.'>'
                 .'<button type="button" class="video-card-button">'
                 .'<div class="video-thumb-wrap">'
                 .$mediaHtml
                 .'<span class="small-play-btn" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 4 20 12 7 20Z"/></svg></span>'
                 .'</div>'
                 .'<div class="video-card-body">'
-                .'<h4>Video '.$number.'</h4>'
+                .'<h4>'.$videoTitle.'</h4>'
                 .'<div class="video-card-meta">'
                 .'<span class="price">TSh '.number_format((float) ($page->price ?? 0)).'</span>'
                 .'<span class="counter">'.$views.' views</span>'
@@ -4161,12 +4174,13 @@ HTML;
 
         foreach ($videoUrls->values() as $index => $videoUrl) {
             $number = $index + 1;
+            $videoTitle = $this->videoDisplayTitle($page, $index);
             $views = number_format(1200 + (($page->id * 977 + $number * 7919) % 150000));
             $thumbnailPath = $thumbnailPaths->get($index);
             $posterAttr = is_string($thumbnailPath) && $thumbnailPath !== ''
                 ? ' poster="'.route('api.page-thumbnails.show', [$page, 'index' => $index], false).'"'
                 : '';
-            $cardsHtml .= '<div class="video-card" data-index="'.$index.'" data-title="Video '.$number.'" data-video="'.$videoUrl.'">'
+            $cardsHtml .= '<div class="video-card" data-index="'.$index.'" data-title="'.$videoTitle.'" data-video="'.$videoUrl.'">'
                 .'<div class="card-thumb">'
                 .'<video class="thumb-video" src="'.$videoUrl.'#t=0.1"'.$posterAttr.' muted playsinline preload="metadata" tabindex="-1"></video>'
                 .'<div class="thumb-shade"></div>'
@@ -4174,7 +4188,7 @@ HTML;
                 .'<div class="lock-wrap"><div class="lock-circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></div></div>'
                 .'</div>'
                 .'<div class="card-body">'
-                .'<h3 class="card-title">Video '.$number.'</h3>'
+                .'<h3 class="card-title">'.$videoTitle.'</h3>'
                 .'<div class="card-meta">'
                 .'<span class="views"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1.5 3.5 4 5 4 9a4 4 0 01-8 0c0-2 1-3 1.5-4C10 9 12 6 12 2z"/></svg> '.$views.'</span>'
                 .'<span class="duration" data-duration>--:--</span>'
@@ -5788,6 +5802,40 @@ HTML;
                 'Content-Type' => Storage::disk('public')->mimeType($thumbnailPath) ?? 'image/jpeg',
                 'Cache-Control' => 'public, max-age=3600',
             ]);
+    }
+
+    /**
+     * Read the per-video titles sent with gallery templates, aligned to the video list.
+     *
+     * @return array<int, string|null>|null null when no titles were sent
+     */
+    private function resolveVideoTitles(Request $request, int $videoCount): ?array
+    {
+        $titles = json_decode((string) $request->input('video_titles', ''), true);
+
+        if (! is_array($titles)) {
+            return null;
+        }
+
+        $resolved = [];
+
+        for ($index = 0; $index < $videoCount; $index++) {
+            $title = $titles[$index] ?? null;
+            $title = is_string($title) ? trim(preg_replace('/\s+/u', ' ', $title)) : '';
+            $resolved[$index] = $title === '' ? null : Str::limit($title, 120, '');
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * Escaped display title for a gallery video, falling back to "Video N".
+     */
+    private function videoDisplayTitle(Page $page, int $index): string
+    {
+        $title = ($page->video_titles ?? [])[$index] ?? null;
+
+        return e(is_string($title) && trim($title) !== '' ? $title : 'Video '.($index + 1));
     }
 
     /**
