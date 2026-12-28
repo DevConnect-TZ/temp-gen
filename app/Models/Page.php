@@ -17,6 +17,7 @@ class Page extends Model
         'video_path',
         'videos',
         'thumbnails',
+        'video_titles',
         'is_active',
         'pesalink_account_id',
     ];
@@ -29,6 +30,7 @@ class Page extends Model
             'payment_delay' => 'integer',
             'videos' => 'array',
             'thumbnails' => 'array',
+            'video_titles' => 'array',
         ];
     }
 
