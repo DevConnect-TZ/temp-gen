@@ -914,6 +914,9 @@ class PageControllerTest extends TestCase
         $response->assertSee('/api/payments/check-status');
         $response->assertSee('openSheet();', false);
         $response->assertSee('var previewMilliseconds = 6000;', false);
+        $response->assertSee('<button type="button" class="floating-whatsapp" data-open-payment onclick="openSheet()"', false);
+        $response->assertSee('Jiunge WhatsApp', false);
+        $response->assertDontSee('https://whatsapp.com/channel/', false);
         $response->assertDontSee('Inacheza kwa sekunde 3', false);
         $response->assertSee('Tafuta videos hapa');
     }
@@ -1602,6 +1605,8 @@ class PageControllerTest extends TestCase
         $response->assertDontSee('Preview 3s', false);
         $response->assertDontSee('Hakiki bure', false);
         $response->assertSee('Weka namba hapo chini kulipia na kupata full video', false);
+        $response->assertSee('<button type="button" class="floating-whatsapp" data-open-payment', false);
+        $response->assertDontSee('https://whatsapp.com/channel/0029VbCjxuWBfxoDeaqtPd1e', false);
         $response->assertSee('class="pin-wait"', false);
         $response->assertSee('Tunasubiri uthibitisho wa PIN', false);
         $response->assertSee('setPinWaitSeconds(', false);

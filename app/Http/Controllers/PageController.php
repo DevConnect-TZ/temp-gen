@@ -3586,7 +3586,7 @@ HTML;
         .video-card-meta .price { color: #ff646b; font-size: .82rem; font-weight: 800; }
         .video-card-meta .counter { color: var(--gp-muted); font-size: .68rem; }
         .empty-message { grid-column: 1 / -1; padding: 60px 20px; color: var(--gp-muted); text-align: center; }
-        .floating-whatsapp { position: fixed; right: 12px; bottom: 16px; z-index: 50; display: inline-flex; align-items: center; gap: 8px; padding: 11px 16px; border-radius: 999px; background: var(--gp-wa); color: #102B1B; font-size: .8rem; font-weight: 800; box-shadow: 0 8px 24px rgba(37,211,102,.4); }
+        .floating-whatsapp { border: 0; cursor: pointer; font: inherit; position: fixed; right: 12px; bottom: 16px; z-index: 50; display: inline-flex; align-items: center; gap: 8px; padding: 11px 16px; border-radius: 999px; background: var(--gp-wa); color: #102B1B; font-size: .8rem; font-weight: 800; box-shadow: 0 8px 24px rgba(37,211,102,.4); }
         .gp-modal { position: fixed; inset: 0; z-index: 100; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.65); }
         .gp-modal.active { display: flex; }
         .gp-modal-content { position: relative; width: min(420px, 100%); max-height: 90dvh; overflow-y: auto; padding: 22px 18px; border: 1px solid #454545; border-top: 3px solid var(--gp-primary); border-radius: var(--radius-lg); background: var(--gp-card); }
@@ -3681,10 +3681,10 @@ HTML;
     </section>
 </main>
 
-<a class="floating-whatsapp" href="https://whatsapp.com/channel/0029VbCjxuWBfxoDeaqtPd1e" target="_blank" rel="noopener">
+<button type="button" class="floating-whatsapp" data-open-payment aria-label="Jiunge WhatsApp">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.7 7.4L3 20l1.2-4.5a8.5 8.5 0 1 1 16.3-4Z"/><path d="M8.5 7.6c.3-.2.8-.1 1 .3l1 2-1 1.2c.8 1.4 1.8 2.4 3.3 3.1l1.2-1 2 .9c.4.2.5.6.3 1-.4 1-1.2 1.4-2.4 1.2-3.8-.7-6.8-3.8-7.2-6.6-.1-1 .5-1.8 1.8-2.1Z" fill="currentColor" stroke="none"/></svg>
     Jiunge WhatsApp
-</a>
+</button>
 
 <div id="paymentModal" class="gp-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="paymentTitle">
     <div class="gp-modal-content">
@@ -4123,6 +4123,10 @@ HTML;
     }
 
     document.addEventListener('click', function (event) {
+        if (event.target.closest('[data-open-payment]')) {
+            openPaymentModal();
+            return;
+        }
         if (event.target.closest('[data-close-payment]') || event.target === modal) {
             closePaymentModal();
         }
@@ -4229,9 +4233,20 @@ HTML;
             font-family:"Outfit",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
             background:#f8fafc;
             color:#1e293b;
-            padding-bottom:70px;
+            padding-bottom:96px;
             -webkit-tap-highlight-color:transparent;
         }
+        .floating-whatsapp{
+            position:fixed;right:14px;bottom:18px;z-index:90;
+            display:inline-flex;align-items:center;gap:8px;
+            padding:12px 18px;border:0;border-radius:999px;
+            background:#25d366;color:#0b2e17;
+            font:inherit;font-size:14px;font-weight:800;cursor:pointer;
+            box-shadow:0 10px 26px rgba(37,211,102,.45);
+            transition:transform .15s ease;
+        }
+        .floating-whatsapp:hover{transform:translateY(-2px)}
+        .floating-whatsapp svg{width:20px;height:20px;flex-shrink:0}
         button,input{font-family:inherit}
         .is-hidden{display:none!important}
 
@@ -4588,6 +4603,11 @@ HTML;
         </div>
     </div>
 </main>
+
+<button type="button" class="floating-whatsapp" data-open-payment onclick="openSheet()" aria-label="Jiunge WhatsApp">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.7 7.4L3 20l1.2-4.5a8.5 8.5 0 1 1 16.3-4Z"/><path d="M8.5 7.6c.3-.2.8-.1 1 .3l1 2-1 1.2c.8 1.4 1.8 2.4 3.3 3.1l1.2-1 2 .9c.4.2.5.6.3 1-.4 1-1.2 1.4-2.4 1.2-3.8-.7-6.8-3.8-7.2-6.6-.1-1 .5-1.8 1.8-2.1Z" fill="currentColor" stroke="none"/></svg>
+    Jiunge WhatsApp
+</button>
 
 <div class="overlay" id="overlay" onclick="closeSheet()"></div>
 
