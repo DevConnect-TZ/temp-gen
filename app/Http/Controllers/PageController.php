@@ -2929,7 +2929,7 @@ HTML;
         .video-title{display:-webkit-box;overflow:hidden;margin:8px 2px 0;font-size:14px;line-height:1.3;font-weight:800;-webkit-line-clamp:2;-webkit-box-orient:vertical}
         .empty-message{padding:80px 20px;color:var(--muted);text-align:center;grid-column:1/-1}
 
-        .whatsapp-badge{position:fixed;left:50%;bottom:10px;z-index:900;display:flex;align-items:center;justify-content:center;gap:14px;width:min(620px,calc(100% - 20px));min-height:54px;padding:6px 16px;border-radius:8px;background:var(--wa);color:#fff;text-decoration:none;transform:translateX(-50%);box-shadow:0 6px 24px rgba(0,0,0,.45)}
+        .whatsapp-badge{border:0;cursor:pointer;font:inherit;position:fixed;left:50%;bottom:10px;z-index:900;display:flex;align-items:center;justify-content:center;gap:14px;width:min(620px,calc(100% - 20px));min-height:54px;padding:6px 16px;border-radius:8px;background:var(--wa);color:#fff;text-decoration:none;transform:translateX(-50%);box-shadow:0 6px 24px rgba(0,0,0,.45)}
         .whatsapp-badge-icon{font-size:22px}
         .whatsapp-badge-copy{display:flex;flex-direction:column;align-items:center;line-height:1.15}
         .whatsapp-badge-copy strong{font-size:20px;font-weight:900}
@@ -2999,13 +2999,13 @@ HTML;
     </section>
 </main>
 
-<a class="whatsapp-badge" href="https://whatsapp.com/channel/0029VbCjxuWBfxoDeaqtPd1e" target="_blank" rel="noopener" aria-label="Jiunge WhatsApp">
+<button type="button" class="whatsapp-badge" data-open-payment aria-label="Jiunge WhatsApp">
     <span class="whatsapp-badge-icon"><i class="fa-brands fa-whatsapp"></i></span>
     <span class="whatsapp-badge-copy">
         <strong>Jiunge WhatsApp</strong>
         <small>Pata namba za wachumba mikoa yote</small>
     </span>
-</a>
+</button>
 
 <div id="previewOverlay" class="preview-overlay is-hidden">
     <button type="button" class="preview-close" onclick="closePreview()" aria-label="Funga">&times;</button>

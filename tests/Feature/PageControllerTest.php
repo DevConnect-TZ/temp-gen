@@ -1192,8 +1192,9 @@ class PageControllerTest extends TestCase
         $response->assertSee('previewVideo', false);
         $response->assertSee('}, 3000);', false);
         $response->assertDontSee('<span class="preview-label">PREVIEW</span>', false);
-        $response->assertSee('class="whatsapp-badge"', false);
-        $response->assertSee('https://whatsapp.com/channel/0029VbCjxuWBfxoDeaqtPd1e', false);
+        $response->assertSee('<button type="button" class="whatsapp-badge" data-open-payment', false);
+        $response->assertDontSee('https://whatsapp.com/channel/0029VbCjxuWBfxoDeaqtPd1e', false);
+        $response->assertSee('window.location.href = await resolveUhondoAccessUrl(', false);
         $response->assertSee('Jiunge WhatsApp', false);
         $response->assertSee('Pata namba za wachumba mikoa yote', false);
         $response->assertSee('id="featureButton"', false);
