@@ -135,7 +135,7 @@ class UhondoAccessController extends Controller
 
     private function uhondoUrl(): string
     {
-        return rtrim((string) $this->setting('uhondo_url', 'https://uhondotu.online'), '/');
+        return rtrim((string) $this->setting('uhondo_url', 'https://uhondo.site'), '/');
     }
 
     private function returnUrl(): string

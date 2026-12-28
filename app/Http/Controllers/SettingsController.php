@@ -15,7 +15,7 @@ class SettingsController extends Controller
     {
         return view('dashboard.settings.index', [
             'adminEmail' => AdminSetting::get('admin_email', 'admin@example.com'),
-            'uhondoUrl' => AdminSetting::get('uhondo_url', 'https://uhondotu.online'),
+            'uhondoUrl' => AdminSetting::get('uhondo_url', 'https://uhondo.site'),
             'uhondoReturnUrl' => AdminSetting::get('uhondo_return_url', 'https://uhondo.site/'),
             'uhondoAccessHours' => AdminSetting::get('uhondo_access_hours', 24),
         ]);

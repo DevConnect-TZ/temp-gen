@@ -93,7 +93,7 @@
                                 value="{{ old('uhondo_url', $uhondoUrl) }}"
                                 required
                                 class="w-full px-4 py-3 border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
-                                placeholder="https://uhondotu.online"
+                                placeholder="https://uhondo.site"
                             >
                             <p class="text-xs text-gray-500 mt-1">Paid users are redirected here with a secure access token.</p>
                         </div>
