@@ -7,6 +7,7 @@ use App\Models\PaymentGateway;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class PageControllerTest extends TestCase
@@ -912,7 +913,7 @@ class PageControllerTest extends TestCase
         $response->assertSee('/api/payments/create-order');
         $response->assertSee('/api/payments/check-status');
         $response->assertSee('openSheet();', false);
-        $response->assertDontSee('}, 6000);', false);
+        $response->assertSee('}, 6000);', false);
         $response->assertDontSee('Inacheza kwa sekunde 3', false);
         $response->assertSee('Tafuta videos hapa');
     }
@@ -1359,6 +1360,66 @@ class PageControllerTest extends TestCase
         $this->assertSame('Zetu Original', $page->fresh()->title);
     }
 
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function previewDelayTemplates(): array
+    {
+        return [
+            'template7' => ['template7', '}, 7000);'],
+            'template8' => ['template8', '}, 7000);'],
+            'template9' => ['template9', 'var previewSeconds = 7;'],
+        ];
+    }
+
+    #[DataProvider('previewDelayTemplates')]
+    public function test_gallery_templates_play_for_admin_configured_delay_before_payment(string $template, string $expectedSnippet): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('videos/delay-a.mp4', $this->fakeMp4Content());
+
+        $page = Page::create([
+            'title' => 'Delay Gallery '.$template,
+            'slug' => 'delay-gallery-'.$template,
+            'template' => $template,
+            'price' => 1000,
+            'payment_delay' => 7,
+            'video_path' => 'videos/delay-a.mp4',
+            'videos' => ['videos/delay-a.mp4'],
+            'thumbnails' => [null],
+            'is_active' => true,
+        ]);
+
+        $response = $this->get('/'.$page->slug);
+
+        $response->assertOk();
+        $response->assertSee($expectedSnippet, false);
+        $response->assertDontSee('}, 3000);', false);
+    }
+
+    public function test_admin_can_save_preview_delay_for_template8_page(): void
+    {
+        Storage::fake('public');
+        $videoPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $thumbnailPath = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload());
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post('/pages', [
+            'title' => 'Zetu Delay',
+            'template' => 'template8',
+            'price' => 1000,
+            'payment_delay' => 10,
+            'video_paths' => json_encode([$videoPath]),
+            'thumbnails' => json_encode([$thumbnailPath]),
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertOk();
+        $this->assertSame(10, Page::where('slug', 'zetu-delay')->firstOrFail()->payment_delay);
+    }
+
     public function test_template9_page_requires_thumbnail_for_every_video(): void
     {
         Storage::fake('public');
@@ -1413,7 +1474,8 @@ class PageControllerTest extends TestCase
         $response->assertSee('startPreview', false);
         $response->assertSee('lockPreview', false);
         $response->assertSee('lockOverlay', false);
-        $response->assertSee('setTimeout(lockPreview, 3000)', false);
+        $response->assertSee('var previewSeconds = 3;', false);
+        $response->assertSee('setTimeout(lockPreview, previewSeconds * 1000)', false);
         $response->assertDontSee('Preview 3s', false);
         $response->assertDontSee('Hakiki bure', false);
         $response->assertSee('Weka namba hapo chini kulipia na kupata full video', false);

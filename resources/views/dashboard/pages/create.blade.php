@@ -449,11 +449,12 @@
                     type="number"
                     id="delay"
                     name="payment_delay"
+                    value="{{ old('payment_delay') }}"
                     placeholder="0"
                     min="0"
                     class="w-full px-4 py-3 border border-gray-300 rounded-lg text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
                 >
-                <p class="text-xs text-gray-600 mt-1">Delay payment request by N seconds</p>
+                <p class="text-xs text-gray-600 mt-1">Seconds a video plays before the payment popup appears. Leave empty to use the template default (3s for templates 7, 8 and 9).</p>
             </div>
         </div>
 

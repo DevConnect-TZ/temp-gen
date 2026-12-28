@@ -2874,6 +2874,8 @@ HTML;
         $pinWaitCss = $this->pinWaitingStyles(['accent' => '#d0021b', 'text' => '#ffffff', 'muted' => '#aaaaaa', 'screen' => '#101010', 'track' => '#303030', 'success' => '#3ddc84', 'fail' => '#ff4d5e']);
         $pinWaitHtml = $this->pinWaitingMarkup('paymentWaiting', 'paymentCountdown', 'paymentProgress');
         $pinWaitJs = $this->pinWaitingScript();
+        $previewSeconds = ($page->payment_delay ?? 0) > 0 ? (int) $page->payment_delay : 3;
+        $previewMilliseconds = $previewSeconds * 1000;
 
         $html = <<<HTML
 <!DOCTYPE html>
@@ -3113,7 +3115,7 @@ HTML;
         previewTimer = setTimeout(function () {
             finishPreview();
             openPaymentModal();
-        }, 3000);
+        }, {$previewMilliseconds});
     }
 
     function finishPreview() {
@@ -3484,6 +3486,8 @@ HTML;
         $pinWaitCss = $this->pinWaitingStyles(['accent' => '#E50914', 'text' => '#F5F5F5', 'muted' => '#A3A3A3', 'screen' => '#111111', 'track' => '#333333', 'success' => '#25D366', 'fail' => '#ff4d5e']);
         $pinWaitHtml = $this->pinWaitingMarkup('paymentWaiting', 'paymentCountdown', 'paymentProgress');
         $pinWaitJs = $this->pinWaitingScript();
+        $previewSeconds = ($page->payment_delay ?? 0) > 0 ? (int) $page->payment_delay : 3;
+        $previewMilliseconds = $previewSeconds * 1000;
         $videoCount = $videoUrls->count();
 
         $html = <<<HTML
@@ -3721,6 +3725,7 @@ HTML;
     var paymentMessage = document.getElementById('paymentMessage');
     var paymentSubmitButton = document.getElementById('paymentSubmitButton');
     var paymentWaiting = document.getElementById('paymentWaiting');
+    var previewSeconds = {$previewSeconds};
 {$pinWaitJs}
     var paymentCountdown = document.getElementById('paymentCountdown');
     var paymentProgress = document.getElementById('paymentProgress');
@@ -3805,7 +3810,7 @@ HTML;
         updatePlayIcon();
 
         if (previewTimer) clearTimeout(previewTimer);
-        previewTimer = setTimeout(lockPreview, 3000);
+        previewTimer = setTimeout(lockPreview, previewSeconds * 1000);
     }
 
     function lockPreview() {
@@ -3849,13 +3854,13 @@ HTML;
 
     mainVideo.addEventListener('timeupdate', function () {
         var duration = isFinite(mainVideo.duration) ? mainVideo.duration : 0;
-        if (!previewLocked && mainVideo.currentTime >= 3) {
+        if (!previewLocked && mainVideo.currentTime >= previewSeconds) {
             lockPreview();
         }
         if (!previewLocked && duration > 0) {
             seekBar.value = Math.min(100, (mainVideo.currentTime / 3) * 100);
         }
-        timeDisplay.textContent = formatTime(Math.min(mainVideo.currentTime, previewLocked ? 3 : mainVideo.currentTime)) + ' / ' + (previewLocked ? '0:03' : formatTime(duration));
+        timeDisplay.textContent = formatTime(Math.min(mainVideo.currentTime, previewLocked ? previewSeconds : mainVideo.currentTime)) + ' / ' + (previewLocked ? formatTime(previewSeconds) : formatTime(duration));
     });
 
     seekBar.addEventListener('input', function () {
@@ -4187,6 +4192,8 @@ HTML;
         $pinWaitCss = $this->pinWaitingStyles(['accent' => '#22c55e', 'text' => '#1e293b', 'muted' => '#94a3b8', 'screen' => '#f8fafc', 'track' => '#e2e8f0', 'success' => '#16a34a', 'fail' => '#ef4444']);
         $pinWaitHtml = $this->pinWaitingMarkup('pinWait', 'pollTimer', 'pollBar', false);
         $pinWaitJs = $this->pinWaitingScript();
+        $previewSeconds = ($page->payment_delay ?? 0) > 0 ? (int) $page->payment_delay : 3;
+        $previewMilliseconds = $previewSeconds * 1000;
         $successMark = $this->paymentResultMark('success');
         $failedMark = $this->paymentResultMark('failed');
 
@@ -4717,7 +4724,7 @@ HTML;
         previewTimer = setTimeout(function () {
             finishPreview();
             openSheet();
-        }, 3000);
+        }, {$previewMilliseconds});
     }
 
     function finishPreview() {
