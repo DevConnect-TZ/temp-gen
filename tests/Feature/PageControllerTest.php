@@ -1242,6 +1242,9 @@ class PageControllerTest extends TestCase
         $response->assertSee('bongoSlotsSection', false);
         $response->assertSee('createBongoFilePicker', false);
         $response->assertSee("picker.style.position = 'relative'", false);
+        $response->assertSee('submitBongoForm', false);
+        $response->assertSee('showFieldErrors', false);
+        $response->assertSee('bongoShowMissing', false);
         $response->assertSee('count !== bongoSlots.length', false);
         $response->assertSee('Choose video file', false);
         $response->assertSee('Choose thumbnail image', false);
@@ -1277,6 +1280,65 @@ class PageControllerTest extends TestCase
         $this->assertSame('template9', $page->template);
         $this->assertSame([$videoOne, $videoTwo], $page->videos);
         $this->assertSame([$thumbOne, $thumbTwo], $page->thumbnails);
+        $response->assertSessionHas('success');
+    }
+
+    public function test_template9_background_submit_returns_field_errors_without_redirect(): void
+    {
+        Storage::fake('public');
+        $videoPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $thumbnailPath = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload());
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post('/pages', [
+            'title' => '',
+            'template' => 'template9',
+            'price' => 'not-a-number',
+            'video_paths' => json_encode([$videoPath]),
+            'thumbnails' => json_encode([$thumbnailPath]),
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['title', 'price']);
+        $this->assertSame(0, Page::count());
+        Storage::disk('public')->assertExists($videoPath);
+        Storage::disk('public')->assertExists($thumbnailPath);
+    }
+
+    public function test_template8_edit_background_submit_returns_field_errors_and_keeps_page(): void
+    {
+        Storage::fake('public');
+        $videoPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $thumbnailPath = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload());
+        session(['admin_authenticated' => true]);
+
+        $page = Page::create([
+            'title' => 'Zetu Original',
+            'slug' => 'zetu-original',
+            'template' => 'template8',
+            'price' => 1000,
+            'video_path' => $videoPath,
+            'videos' => [$videoPath],
+            'thumbnails' => [$thumbnailPath],
+            'is_active' => true,
+        ]);
+
+        $response = $this->put(route('pages.update', $page), [
+            'title' => '',
+            'template' => 'template8',
+            'video_paths' => json_encode([$videoPath]),
+            'thumbnails' => json_encode([$thumbnailPath]),
+        ], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['title']);
+        $this->assertSame('Zetu Original', $page->fresh()->title);
     }
 
     public function test_template9_page_requires_thumbnail_for_every_video(): void
@@ -1363,6 +1425,9 @@ class PageControllerTest extends TestCase
         $response->assertSee('bongoSlotsSection', false);
         $response->assertSee('createBongoFilePicker', false);
         $response->assertSee("picker.style.position = 'relative'", false);
+        $response->assertSee('submitBongoForm', false);
+        $response->assertSee('showFieldErrors', false);
+        $response->assertSee('bongoShowMissing', false);
         $response->assertSee('count !== bongoSlots.length', false);
         $response->assertSee('Choose video file', false);
         $response->assertSee('Choose thumbnail image', false);

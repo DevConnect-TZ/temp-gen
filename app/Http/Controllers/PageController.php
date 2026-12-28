@@ -5852,6 +5852,8 @@ HTML;
     private function successResponse(Request $request, string $message, Page $page)
     {
         if ($request->expectsJson()) {
+            $request->session()->flash('success', $message);
+
             return response()->json([
                 'status' => 'success',
                 'message' => $message,
