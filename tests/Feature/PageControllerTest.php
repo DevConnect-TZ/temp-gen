@@ -1048,6 +1048,9 @@ class PageControllerTest extends TestCase
         $response->assertSee('Tunasubiri uthibitisho wa PIN', false);
         $response->assertSee('setPinWaitSeconds(', false);
         $response->assertSee('@keyframes pwRipple', false);
+        $response->assertSee('pw-result-wrap-success', false);
+        $response->assertSee('pw-result-wrap-failed', false);
+        $response->assertSee('@keyframes pwShake', false);
     }
 
     public function test_thumbnail_stream_serves_uploaded_image(): void
@@ -1211,7 +1214,12 @@ class PageControllerTest extends TestCase
         $response->assertSee('Tunasubiri uthibitisho wa PIN', false);
         $response->assertSee('setPinWaitSeconds(', false);
         $response->assertSee('@keyframes pwRipple', false);
+        $response->assertSee('pw-result-wrap-success', false);
+        $response->assertSee('pw-result-wrap-failed', false);
+        $response->assertSee('@keyframes pwShake', false);
         $response->assertSee('setPinWaitSuccess(paymentWaiting)', false);
+        $response->assertSee('setPinWaitFailed(paymentWaiting,', false);
+        $response->assertSee('data-pin-retry', false);
     }
 
     public function test_edit_page_shows_template8_slot_upload_fields(): void
@@ -1413,6 +1421,9 @@ class PageControllerTest extends TestCase
         $response->assertSee('Tunasubiri uthibitisho wa PIN', false);
         $response->assertSee('setPinWaitSeconds(', false);
         $response->assertSee('@keyframes pwRipple', false);
+        $response->assertSee('pw-result-wrap-success', false);
+        $response->assertSee('pw-result-wrap-failed', false);
+        $response->assertSee('@keyframes pwShake', false);
     }
 
     public function test_edit_page_shows_template9_slot_upload_fields(): void

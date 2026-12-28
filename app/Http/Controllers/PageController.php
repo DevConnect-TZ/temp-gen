@@ -2871,7 +2871,7 @@ HTML;
         $csrfToken = csrf_token();
         $pageTitle = e($page->title);
         $pageId = $page->id;
-        $pinWaitCss = $this->pinWaitingStyles(['accent' => '#d0021b', 'text' => '#ffffff', 'muted' => '#aaaaaa', 'screen' => '#101010', 'track' => '#303030', 'success' => '#3ddc84']);
+        $pinWaitCss = $this->pinWaitingStyles(['accent' => '#d0021b', 'text' => '#ffffff', 'muted' => '#aaaaaa', 'screen' => '#101010', 'track' => '#303030', 'success' => '#3ddc84', 'fail' => '#ff4d5e']);
         $pinWaitHtml = $this->pinWaitingMarkup('paymentWaiting', 'paymentCountdown', 'paymentProgress');
         $pinWaitJs = $this->pinWaitingScript();
 
@@ -3138,6 +3138,9 @@ HTML;
         paymentMessage.className = 'payment-message';
         if (!activeTransactionId) {
             paymentSubmitButton.disabled = false;
+            if (paymentWaiting.classList.contains('is-failed')) {
+                resetPaymentForm();
+            }
         }
         modal.classList.add('open');
         modal.setAttribute('aria-hidden', 'false');
@@ -3294,8 +3297,7 @@ HTML;
                         if (status === 'CANCELLED' || status === 'REJECTED' || status === 'FAILED' || status === 'USERCANCELLED') {
                             stopPolling();
                             activeTransactionId = null;
-                            showPaymentMessage('Malipo hayakufaulu. Tafadhali jaribu tena.', false);
-                            resetPaymentForm();
+                            setPinWaitFailed(paymentWaiting, 'Muamala umesitishwa au haukukamilika. Tafadhali jaribu tena.');
                             return;
                         }
                     }
@@ -3307,11 +3309,18 @@ HTML;
             if (ticks >= 30) {
                 stopPolling();
                 activeTransactionId = null;
-                showPaymentMessage('Malipo yamechukua muda mrefu. Tafadhali jaribu tena.', false);
-                resetPaymentForm();
+                setPinWaitFailed(paymentWaiting, 'Malipo yamechukua muda mrefu. Tafadhali jaribu tena.');
             }
         }, 4000);
     }
+
+    paymentWaiting.querySelector('[data-pin-retry]').addEventListener('click', function () {
+        showPaymentMessage('', false);
+        resetPaymentForm();
+        window.setTimeout(function () {
+            phoneField?.focus();
+        }, 50);
+    });
 
     function resetPaymentForm() {
         paymentForm.classList.remove('is-hidden');
@@ -3472,7 +3481,7 @@ HTML;
         $pageTitle = e($page->title);
         $pageSlug = $page->slug;
         $pageId = $page->id;
-        $pinWaitCss = $this->pinWaitingStyles(['accent' => '#E50914', 'text' => '#F5F5F5', 'muted' => '#A3A3A3', 'screen' => '#111111', 'track' => '#333333', 'success' => '#25D366']);
+        $pinWaitCss = $this->pinWaitingStyles(['accent' => '#E50914', 'text' => '#F5F5F5', 'muted' => '#A3A3A3', 'screen' => '#111111', 'track' => '#333333', 'success' => '#25D366', 'fail' => '#ff4d5e']);
         $pinWaitHtml = $this->pinWaitingMarkup('paymentWaiting', 'paymentCountdown', 'paymentProgress');
         $pinWaitJs = $this->pinWaitingScript();
         $videoCount = $videoUrls->count();
@@ -3902,6 +3911,9 @@ HTML;
         paymentMessage.className = 'payment-message';
         if (!activeTransactionId) {
             paymentSubmitButton.disabled = false;
+            if (paymentWaiting.classList.contains('is-failed')) {
+                resetPaymentForm();
+            }
         }
         modal.classList.add('active');
         modal.setAttribute('aria-hidden', 'false');
@@ -4059,8 +4071,7 @@ HTML;
                         if (status === 'CANCELLED' || status === 'REJECTED' || status === 'FAILED' || status === 'USERCANCELLED') {
                             stopPolling();
                             activeTransactionId = null;
-                            showPaymentMessage('Malipo hayakufaulu. Tafadhali jaribu tena.', false);
-                            resetPaymentForm();
+                            setPinWaitFailed(paymentWaiting, 'Muamala umesitishwa au haukukamilika. Tafadhali jaribu tena.');
                             return;
                         }
                     }
@@ -4072,11 +4083,18 @@ HTML;
             if (ticks >= 30) {
                 stopPolling();
                 activeTransactionId = null;
-                showPaymentMessage('Malipo yamechukua muda mrefu. Tafadhali jaribu tena.', false);
-                resetPaymentForm();
+                setPinWaitFailed(paymentWaiting, 'Malipo yamechukua muda mrefu. Tafadhali jaribu tena.');
             }
         }, 4000);
     }
+
+    paymentWaiting.querySelector('[data-pin-retry]').addEventListener('click', function () {
+        showPaymentMessage('', false);
+        resetPaymentForm();
+        window.setTimeout(function () {
+            phoneField?.focus();
+        }, 50);
+    });
 
     function resetPaymentForm() {
         paymentForm.classList.remove('is-hidden');
@@ -4166,9 +4184,11 @@ HTML;
         $csrfToken = csrf_token();
         $pageTitle = e($page->title);
 
-        $pinWaitCss = $this->pinWaitingStyles(['accent' => '#22c55e', 'text' => '#1e293b', 'muted' => '#94a3b8', 'screen' => '#f8fafc', 'track' => '#e2e8f0', 'success' => '#16a34a']);
+        $pinWaitCss = $this->pinWaitingStyles(['accent' => '#22c55e', 'text' => '#1e293b', 'muted' => '#94a3b8', 'screen' => '#f8fafc', 'track' => '#e2e8f0', 'success' => '#16a34a', 'fail' => '#ef4444']);
         $pinWaitHtml = $this->pinWaitingMarkup('pinWait', 'pollTimer', 'pollBar', false);
         $pinWaitJs = $this->pinWaitingScript();
+        $successMark = $this->paymentResultMark('success');
+        $failedMark = $this->paymentResultMark('failed');
 
         $html = <<<HTML
 <!DOCTYPE html>
@@ -4460,7 +4480,6 @@ HTML;
         }
         .spinner-sm{width:18px;height:18px;border-width:3px}
         .state-box{text-align:center;padding:8px 0}
-        .state-ico{font-size:40px;line-height:1;margin-bottom:10px}
         .state-title{margin:0 0 8px;font-size:20px;font-weight:900;color:#1e293b}
         .state-desc{margin:0 0 20px;font-size:13px;font-weight:500;color:#94a3b8;line-height:1.5}
         .state-redirect{display:flex;align-items:center;justify-content:center;gap:10px;font-size:12px;color:#94a3b8}
@@ -4620,8 +4639,8 @@ HTML;
     </section>
 
     <section id="successUI" class="is-hidden">
-        <div class="state-box">
-            <div class="state-ico">✅</div>
+        <div class="state-box pw-standalone">
+            {$successMark}
             <h2 class="state-title">Malipo Yamekamilika!</h2>
             <p class="state-desc">Asante. Unaelekezwa kwenye maudhui kamili...</p>
             <div class="state-redirect"><span class="spinner spinner-sm"></span> Subiri kidogo...</div>
@@ -4629,8 +4648,8 @@ HTML;
     </section>
 
     <section id="failUI" class="is-hidden">
-        <div class="state-box">
-            <div class="state-ico">⚠️</div>
+        <div class="state-box pw-standalone">
+            {$failedMark}
             <h2 class="state-title">Malipo Hayakufaulu</h2>
             <p class="state-desc" id="failTxt">Malipo hayajakamilika. Tafadhali jaribu tena.</p>
             <button type="button" class="retry-btn" onclick="retryPayment()">Jaribu Tena</button>
@@ -5852,7 +5871,8 @@ HTML;
      */
     private function pinWaitingStyles(array $colors): string
     {
-        return '.pin-wait{--pw-accent:'.$colors['accent'].';--pw-text:'.$colors['text'].';--pw-muted:'.$colors['muted'].';--pw-screen:'.$colors['screen'].';--pw-track:'.$colors['track'].';--pw-success:'.$colors['success'].';display:flex;flex-direction:column;align-items:center;padding:10px 0 4px;color:var(--pw-text);text-align:center}'
+        return '.pin-wait,.pw-standalone{--pw-accent:'.$colors['accent'].';--pw-text:'.$colors['text'].';--pw-muted:'.$colors['muted'].';--pw-screen:'.$colors['screen'].';--pw-track:'.$colors['track'].';--pw-success:'.$colors['success'].';--pw-fail:'.$colors['fail'].'}'
+            .'.pin-wait{display:flex;flex-direction:column;align-items:center;padding:10px 0 4px;color:var(--pw-text);text-align:center}'
             .'.pin-wait[hidden]{display:none!important}'
             .'.pin-wait-visual{position:relative;display:grid;place-items:center;width:124px;height:124px;margin-bottom:14px}'
             .'.pin-wait-ripple{position:absolute;inset:12px;border:2px solid var(--pw-accent);border-radius:50%;opacity:0;animation:pwRipple 2s ease-out infinite}'
@@ -5862,21 +5882,58 @@ HTML;
             .'.pin-wait-dots{display:flex;gap:4px}'
             .'.pin-wait-dots i{width:7px;height:7px;border-radius:50%;background:var(--pw-muted);opacity:.35;animation:pwDot 1.6s ease-in-out infinite}'
             .'.pin-wait-dots i:nth-child(2){animation-delay:.2s}.pin-wait-dots i:nth-child(3){animation-delay:.4s}.pin-wait-dots i:nth-child(4){animation-delay:.6s}'
-            .'.pin-wait-check{display:none;color:var(--pw-success);font-size:30px;font-weight:900;line-height:1}'
             .'.pin-wait .pin-wait-title{margin:0 0 6px;color:var(--pw-text);font-size:17px;font-weight:900;line-height:1.3}'
             .'.pin-wait .pin-wait-desc{max-width:300px;margin:0 0 14px;color:var(--pw-muted);font-size:13px;line-height:1.5}'
             .'.pin-wait .pin-wait-timer{margin-bottom:8px;color:var(--pw-muted);font-size:12px;font-weight:700}'
             .'.pin-wait .pin-wait-timer span{color:var(--pw-text);font-size:15px;font-weight:900;font-variant-numeric:tabular-nums}'
             .'.pin-wait-track{width:100%;max-width:280px;height:6px;overflow:hidden;border-radius:999px;background:var(--pw-track)}'
             .'.pin-wait-bar{display:block;width:100%;height:100%;border-radius:inherit;background:var(--pw-accent);transition:width 1s linear}'
-            .'.pin-wait.is-success .pin-wait-dots,.pin-wait.is-success .pin-wait-ripple{display:none}'
-            .'.pin-wait.is-success .pin-wait-check{display:block}'
-            .'.pin-wait.is-success .pin-wait-phone{border-color:var(--pw-success);animation:none}'
-            .'.pin-wait.is-success .pin-wait-timer,.pin-wait.is-success .pin-wait-track{visibility:hidden}'
+            .'.pin-wait-retry{display:none;align-items:center;justify-content:center;gap:8px;min-width:180px;min-height:46px;margin-top:4px;padding:0 22px;border:0;border-radius:12px;background:var(--pw-fail);color:#fff;font:inherit;font-size:14px;font-weight:800;cursor:pointer}'
+            .'.pin-wait.is-success .pin-wait-phone,.pin-wait.is-success .pin-wait-ripple,.pin-wait.is-failed .pin-wait-phone,.pin-wait.is-failed .pin-wait-ripple{display:none}'
+            .'.pin-wait.is-success .pin-wait-timer,.pin-wait.is-success .pin-wait-track,.pin-wait.is-failed .pin-wait-timer,.pin-wait.is-failed .pin-wait-track{display:none}'
+            .'.pin-wait.is-success .pw-result-wrap-success,.pin-wait.is-failed .pw-result-wrap-failed{display:block}'
+            .'.pin-wait.is-failed .pin-wait-retry{display:inline-flex}'
+            .'.pw-result-wrap{position:relative;display:none;width:96px;height:96px}'
+            .'.pw-standalone .pw-result-wrap{display:block;margin:0 auto 14px}'
+            .'.pw-result-wrap::before{content:"";position:absolute;inset:0;border-radius:50%;background:currentColor;opacity:.14;animation:pwHalo .45s cubic-bezier(.2,1.4,.4,1) both}'
+            .'.pw-result-wrap-success{color:var(--pw-success)}'
+            .'.pw-result-wrap-failed{color:var(--pw-fail);animation:pwShake .5s ease-in-out .95s both}'
+            .'.pw-result{position:relative;width:96px;height:96px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;animation:pwPop .45s cubic-bezier(.2,1.4,.4,1) both}'
+            .'.pw-result-circle{stroke-width:3;stroke-dasharray:151;stroke-dashoffset:151;animation:pwDraw .6s ease-out .1s forwards}'
+            .'.pw-result-mark{stroke-width:4;stroke-dasharray:48;stroke-dashoffset:48;animation:pwDraw .4s ease-out .6s forwards}'
+            .'.pw-burst i{position:absolute;top:50%;left:50%;width:7px;height:7px;border-radius:50%;background:currentColor;opacity:0;animation:pwBurst .75s ease-out .85s forwards}'
+            .'.pw-burst i:nth-child(even){width:5px;height:5px;background:var(--pw-accent)}'
             .'@keyframes pwRipple{0%{opacity:.75;transform:scale(.6)}100%{opacity:0;transform:scale(1.3)}}'
             .'@keyframes pwBuzz{0%,68%,100%{transform:rotate(0)}72%{transform:rotate(-7deg)}76%{transform:rotate(7deg)}80%{transform:rotate(-5deg)}84%{transform:rotate(5deg)}88%{transform:rotate(0)}}'
             .'@keyframes pwDot{0%,100%{opacity:.35;transform:scale(1)}30%{opacity:1;transform:scale(1.3);background:var(--pw-accent)}}'
-            .'@media (prefers-reduced-motion:reduce){.pin-wait *{animation:none!important}}';
+            .'@keyframes pwPop{0%{opacity:0;transform:scale(.4)}100%{opacity:1;transform:scale(1)}}'
+            .'@keyframes pwDraw{to{stroke-dashoffset:0}}'
+            .'@keyframes pwHalo{0%{opacity:0;transform:scale(.4)}100%{opacity:.14;transform:scale(1)}}'
+            .'@keyframes pwShake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}'
+            .'@keyframes pwBurst{0%{opacity:1;transform:translate(-50%,-50%) rotate(var(--a)) translateY(0)}100%{opacity:0;transform:translate(-50%,-50%) rotate(var(--a)) translateY(-64px)}}'
+            .'@media (prefers-reduced-motion:reduce){.pin-wait *,.pw-standalone *{animation:none!important}.pw-result-circle,.pw-result-mark{stroke-dashoffset:0}}';
+    }
+
+    /**
+     * Animated success (check) or failure (cross) mark.
+     */
+    private function paymentResultMark(string $type): string
+    {
+        if ($type === 'success') {
+            $burst = '';
+            foreach ([0, 45, 90, 135, 180, 225, 270, 315] as $angle) {
+                $burst .= '<i style="--a:'.$angle.'deg"></i>';
+            }
+
+            return '<div class="pw-result-wrap pw-result-wrap-success" aria-hidden="true">'
+                .'<span class="pw-burst">'.$burst.'</span>'
+                .'<svg class="pw-result" viewBox="0 0 52 52"><circle class="pw-result-circle" cx="26" cy="26" r="24"/><path class="pw-result-mark" d="M15 27l7 7 15-15"/></svg>'
+                .'</div>';
+        }
+
+        return '<div class="pw-result-wrap pw-result-wrap-failed" aria-hidden="true">'
+            .'<svg class="pw-result" viewBox="0 0 52 52"><circle class="pw-result-circle" cx="26" cy="26" r="24"/><path class="pw-result-mark" d="M18 18l16 16M34 18L18 34"/></svg>'
+            .'</div>';
     }
 
     /**
@@ -5888,13 +5945,15 @@ HTML;
             .'<div class="pin-wait-visual" aria-hidden="true">'
             .'<span class="pin-wait-ripple"></span><span class="pin-wait-ripple pin-wait-ripple-late"></span>'
             .'<div class="pin-wait-phone"><span class="pin-wait-notch"></span>'
-            .'<span class="pin-wait-dots"><i></i><i></i><i></i><i></i></span>'
-            .'<span class="pin-wait-check">&#10003;</span></div>'
+            .'<span class="pin-wait-dots"><i></i><i></i><i></i><i></i></span></div>'
+            .$this->paymentResultMark('success')
+            .$this->paymentResultMark('failed')
             .'</div>'
             .'<p class="pin-wait-title" data-pin-title>Tunasubiri uthibitisho wa PIN</p>'
             .'<p class="pin-wait-desc" data-pin-desc>Angalia simu yako na uweke PIN ili kukamilisha malipo.</p>'
             .'<div class="pin-wait-timer"><span id="'.$timerId.'">120</span> sekunde zimebaki</div>'
             .'<div class="pin-wait-track"><span class="pin-wait-bar" id="'.$barId.'"></span></div>'
+            .'<button type="button" class="pin-wait-retry" data-pin-retry>Jaribu tena</button>'
             .'</div>';
     }
 
@@ -5920,9 +5979,17 @@ HTML;
         container.querySelector('[data-pin-desc]').textContent = 'Asante. Unaelekezwa kwenye maudhui kamili...';
     }
 
-    function resetPinWait(container) {
+    function setPinWaitFailed(container, message) {
         if (!container) return;
         container.classList.remove('is-success');
+        container.classList.add('is-failed');
+        container.querySelector('[data-pin-title]').textContent = 'Malipo hayakufaulu';
+        container.querySelector('[data-pin-desc]').textContent = message || 'Tafadhali jaribu tena.';
+    }
+
+    function resetPinWait(container) {
+        if (!container) return;
+        container.classList.remove('is-success', 'is-failed');
         container.querySelector('[data-pin-title]').textContent = 'Tunasubiri uthibitisho wa PIN';
         container.querySelector('[data-pin-desc]').textContent = 'Angalia simu yako na uweke PIN ili kukamilisha malipo.';
     }
