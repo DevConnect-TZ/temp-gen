@@ -136,6 +136,7 @@
         <input type="hidden" id="videoPathInput" name="video_path" value="{{ $page->video_path }}">
         <input type="hidden" id="videoPathsContainer" name="video_paths" value="{{ json_encode($page->videos ?? null) }}">
         <input type="hidden" id="thumbnailsContainer" name="thumbnails" value="{{ json_encode($page->thumbnails ?? []) }}">
+        <input type="hidden" id="videoTitlesContainer" name="video_titles" value="{{ json_encode($page->video_titles ?? []) }}">
 
         <!-- Drag & Drop Area -->
         <div
@@ -348,6 +349,7 @@
     const videoPathInput = document.getElementById('videoPathInput');
     const videoPathsContainer = document.getElementById('videoPathsContainer');
     const thumbnailsContainer = document.getElementById('thumbnailsContainer');
+    const videoTitlesContainer = document.getElementById('videoTitlesContainer');
     const videoList = document.getElementById('videoList');
     const uploadProgress = document.getElementById('uploadProgress');
     const uploadStage = document.getElementById('uploadStage');
@@ -361,6 +363,7 @@
     const pageVideoPath = @json($page->video_path ?? '');
     const initialVideoPaths = @json($page->videos ?? []);
     const initialThumbnails = @json($page->thumbnails ?? []);
+    const initialVideoTitles = @json($page->video_titles ?? []);
     const isBongoTemplate = {{ in_array($page->template, ['template7', 'template8', 'template9'], true) ? 'true' : 'false' }};
     const bongoSlotsSection = document.getElementById('bongoSlotsSection');
     const bongoVideoCount = document.getElementById('bongoVideoCount');
@@ -737,6 +740,7 @@
         bongoSlots = bongoSlots.slice(0, count);
         while (bongoSlots.length < count) {
             bongoSlots.push({
+                title: '',
                 videoPath: null,
                 thumbnailPath: null,
                 videoUploading: false,
@@ -749,14 +753,16 @@
         renderBongoSlots();
     }
 
-    function initBongoSlotsFromExisting(existingVideos, existingThumbnails) {
+    function initBongoSlotsFromExisting(existingVideos, existingThumbnails, existingTitles = []) {
         const videos = Array.isArray(existingVideos) ? existingVideos : [];
         const thumbnails = Array.isArray(existingThumbnails) ? existingThumbnails : [];
+        const titles = Array.isArray(existingTitles) ? existingTitles : [];
         const count = Math.max(videos.length, 1);
         bongoVideoCount.value = count;
         bongoSlots = [];
         for (let i = 0; i < count; i++) {
             bongoSlots.push({
+                title: typeof titles[i] === 'string' ? titles[i] : '',
                 videoPath: videos[i] || null,
                 thumbnailPath: thumbnails[i] || null,
                 videoUploading: false,
@@ -775,6 +781,9 @@
         videoPathInput.value = firstVideo;
         videoPathsContainer.value = JSON.stringify(bongoSlots.map((slot) => slot.videoPath));
         thumbnailsContainer.value = JSON.stringify(bongoSlots.map((slot) => slot.thumbnailPath));
+        if (videoTitlesContainer) {
+            videoTitlesContainer.value = JSON.stringify(bongoSlots.map((slot) => (slot.title || '').trim()));
+        }
     }
 
     function createBongoFilePicker(input, options) {
@@ -831,6 +840,13 @@
             return;
         }
 
+        const focusedTitle = document.activeElement && document.activeElement.dataset
+            ? document.activeElement.dataset.slotTitle
+            : undefined;
+        const focusedSelection = focusedTitle !== undefined
+            ? [document.activeElement.selectionStart, document.activeElement.selectionEnd]
+            : null;
+
         bongoSlotsList.innerHTML = '';
 
         bongoSlots.forEach((slot, index) => {
@@ -842,6 +858,27 @@
             title.className = 'text-sm font-semibold text-gray-900 mb-3';
             title.textContent = 'Video ' + (index + 1);
             card.appendChild(title);
+
+            const titleGroup = document.createElement('div');
+            titleGroup.className = 'mb-4';
+            const titleLabel = document.createElement('label');
+            titleLabel.className = 'block text-xs font-semibold uppercase tracking-wide text-gray-600 mb-1';
+            titleLabel.textContent = 'Video title (optional)';
+            const titleInput = document.createElement('input');
+            titleInput.type = 'text';
+            titleInput.maxLength = 120;
+            titleInput.value = slot.title || '';
+            titleInput.placeholder = 'e.g. Video ' + (index + 1);
+            titleInput.dataset.slotTitle = String(index);
+            titleInput.id = 'bongoSlotTitle' + index;
+            titleLabel.htmlFor = titleInput.id;
+            titleInput.className = 'w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition';
+            titleInput.addEventListener('input', () => {
+                slot.title = titleInput.value;
+                syncBongoFields();
+            });
+            titleGroup.append(titleLabel, titleInput);
+            card.appendChild(titleGroup);
 
             const grid = document.createElement('div');
             grid.className = 'grid grid-cols-1 md:grid-cols-2 gap-4';
@@ -929,6 +966,16 @@
             card.appendChild(grid);
             bongoSlotsList.appendChild(card);
         });
+
+        if (focusedTitle !== undefined) {
+            const restoredInput = bongoSlotsList.querySelector('[data-slot-title="' + focusedTitle + '"]');
+            if (restoredInput) {
+                restoredInput.focus();
+                if (focusedSelection) {
+                    restoredInput.setSelectionRange(focusedSelection[0], focusedSelection[1]);
+                }
+            }
+        }
     }
 
     function updateBongoSlotProgress(index) {
@@ -1296,7 +1343,7 @@
     });
 
     if (isBongoTemplate) {
-        initBongoSlotsFromExisting(initialVideoPaths, initialThumbnails);
+        initBongoSlotsFromExisting(initialVideoPaths, initialThumbnails, initialVideoTitles);
     } else {
         initExistingVideoList();
     }
