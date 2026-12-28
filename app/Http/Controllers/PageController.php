@@ -2871,6 +2871,9 @@ HTML;
         $csrfToken = csrf_token();
         $pageTitle = e($page->title);
         $pageId = $page->id;
+        $pinWaitCss = $this->pinWaitingStyles(['accent' => '#d0021b', 'text' => '#ffffff', 'muted' => '#aaaaaa', 'screen' => '#101010', 'track' => '#303030', 'success' => '#3ddc84']);
+        $pinWaitHtml = $this->pinWaitingMarkup('paymentWaiting', 'paymentCountdown', 'paymentProgress');
+        $pinWaitJs = $this->pinWaitingScript();
 
         $html = <<<HTML
 <!DOCTYPE html>
@@ -2974,6 +2977,7 @@ HTML;
             .whatsapp-badge-copy strong{font-size:18px}
             .payment-dialog{padding:22px 16px}
         }
+        {$pinWaitCss}
     </style>
 </head>
 <body>
@@ -3052,6 +3056,7 @@ HTML;
                     Endelea na malipo
                 </button>
             </form>
+            {$pinWaitHtml}
         </div>
     </div>
 </div>
@@ -3072,6 +3077,10 @@ HTML;
     var paymentMessage = document.getElementById('paymentMessage');
     var paymentSubmitButton = document.getElementById('paymentSubmitButton');
     var pollingInterval = null;
+    var paymentWaiting = document.getElementById('paymentWaiting');
+    var paymentCountdown = document.getElementById('paymentCountdown');
+    var paymentProgress = document.getElementById('paymentProgress');
+{$pinWaitJs}
     var countdownInterval = null;
     var activeTransactionId = null;
 
@@ -3232,6 +3241,8 @@ HTML;
 
             activeTransactionId = data.data.transaction_id;
             paymentForm.classList.add('is-hidden');
+            resetPinWait(paymentWaiting);
+            paymentWaiting.hidden = false;
             startPolling(activeTransactionId);
         } catch (error) {
             console.error('Payment error:', error);
@@ -3244,14 +3255,12 @@ HTML;
         stopPolling();
         var seconds = 120;
         var ticks = 0;
-        showPaymentMessage('Tunasubiri malipo... Muda uliobaki: ' + seconds + 's', false);
+        setPinWaitSeconds(paymentCountdown, paymentProgress, seconds, 120);
 
         countdownInterval = setInterval(function () {
             seconds--;
             if (seconds < 0) seconds = 0;
-            if (activeTransactionId) {
-                showPaymentMessage('Tunasubiri malipo... Muda uliobaki: ' + seconds + 's', false);
-            }
+            setPinWaitSeconds(paymentCountdown, paymentProgress, seconds, 120);
         }, 1000);
 
         pollingInterval = setInterval(async function () {
@@ -3276,6 +3285,7 @@ HTML;
                             activeTransactionId = null;
                             showPaymentMessage('Malipo yamekamilika! Unaelekezwa kwenye maudhui kamili...', true);
                             paymentSubmitButton.innerHTML = '<i class="fa-solid fa-circle-check"></i> Imekamilika';
+                            setPinWaitSuccess(paymentWaiting);
                             window.setTimeout(async function () {
                                 window.location.href = await resolveUhondoAccessUrl(transactionId);
                             }, 1500);
@@ -3305,6 +3315,8 @@ HTML;
 
     function resetPaymentForm() {
         paymentForm.classList.remove('is-hidden');
+        paymentWaiting.hidden = true;
+        resetPinWait(paymentWaiting);
         paymentSubmitButton.innerHTML = '<i class="fa-solid fa-shield-halved"></i> Endelea na malipo';
         setPaymentBusy(false);
     }
@@ -3460,6 +3472,9 @@ HTML;
         $pageTitle = e($page->title);
         $pageSlug = $page->slug;
         $pageId = $page->id;
+        $pinWaitCss = $this->pinWaitingStyles(['accent' => '#E50914', 'text' => '#F5F5F5', 'muted' => '#A3A3A3', 'screen' => '#111111', 'track' => '#333333', 'success' => '#25D366']);
+        $pinWaitHtml = $this->pinWaitingMarkup('paymentWaiting', 'paymentCountdown', 'paymentProgress');
+        $pinWaitJs = $this->pinWaitingScript();
         $videoCount = $videoUrls->count();
 
         $html = <<<HTML
@@ -3560,10 +3575,7 @@ HTML;
         #phoneInput::placeholder { color: #aaa; }
         #paymentSubmitButton { min-height: 50px; border: 0; border-radius: var(--radius-md); background: var(--gp-primary); color: #fff; font-weight: 800; }
         #paymentSubmitButton:disabled { opacity: .5; cursor: wait; }
-        #paymentWaiting { padding: 8px 0; text-align: center; color: var(--gp-text); }
-        #paymentWaiting p { margin: 0 0 10px; color: var(--gp-muted); font-size: .86rem; line-height: 1.5; }
-        #paymentCountdown { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-        #paymentProgress { display: block; width: 100%; height: 10px; margin-top: 10px; accent-color: var(--gp-primary); }
+        {$pinWaitCss}
         .payment-message { min-height: 20px; margin-top: 10px; color: #ff777e; font-size: .84rem; font-weight: 600; line-height: 1.4; }
         .payment-message.ok { color: #63db91; }
         #paymentModal { animation: none; }
@@ -3660,11 +3672,7 @@ HTML;
             <input type="tel" id="phoneInput" aria-label="Namba ya simu" placeholder="Weka namba ya Simu Yenye Hela" inputmode="tel" required>
             <button type="submit" id="paymentSubmitButton">Lipia {$formattedPrice} TZS</button>
         </form>
-        <div id="paymentWaiting" hidden>
-            <p>Weka namba ya siri kwenye simu yako. Subiri tuthibitishe malipo.</p>
-            <div><span id="paymentCountdown">120</span> <span>Sekunde zilizobaki</span></div>
-            <progress id="paymentProgress" max="120" value="120" aria-label="Muda uliobaki"></progress>
-        </div>
+        {$pinWaitHtml}
         <p id="paymentMessage" class="payment-message" role="status"></p>
     </div>
 </div>
@@ -3704,6 +3712,7 @@ HTML;
     var paymentMessage = document.getElementById('paymentMessage');
     var paymentSubmitButton = document.getElementById('paymentSubmitButton');
     var paymentWaiting = document.getElementById('paymentWaiting');
+{$pinWaitJs}
     var paymentCountdown = document.getElementById('paymentCountdown');
     var paymentProgress = document.getElementById('paymentProgress');
     var pollingInterval = null;
@@ -3996,6 +4005,7 @@ HTML;
 
             activeTransactionId = data.data.transaction_id;
             paymentForm.classList.add('is-hidden');
+            resetPinWait(paymentWaiting);
             paymentWaiting.hidden = false;
             startPolling(activeTransactionId);
         } catch (error) {
@@ -4009,18 +4019,13 @@ HTML;
         stopPolling();
         var seconds = 120;
         var ticks = 0;
-        paymentCountdown.textContent = seconds;
-        paymentProgress.value = seconds;
-        showPaymentMessage('Tunasubiri malipo...', false);
+        setPinWaitSeconds(paymentCountdown, paymentProgress, seconds, 120);
+        showPaymentMessage('', false);
 
         countdownInterval = setInterval(function () {
             seconds--;
             if (seconds < 0) seconds = 0;
-            paymentCountdown.textContent = seconds;
-            paymentProgress.value = seconds;
-            if (activeTransactionId) {
-                showPaymentMessage('Tunasubiri malipo... Muda uliobaki: ' + seconds + 's', false);
-            }
+            setPinWaitSeconds(paymentCountdown, paymentProgress, seconds, 120);
         }, 1000);
 
         pollingInterval = setInterval(async function () {
@@ -4043,8 +4048,9 @@ HTML;
                         if (status === 'COMPLETED') {
                             stopPolling();
                             activeTransactionId = null;
-                            showPaymentMessage('Malipo yamekamilika! Unaelekezwa kwenye maudhui kamili...', true);
+                            showPaymentMessage('', true);
                             paymentSubmitButton.innerHTML = 'Imekamilika';
+                            setPinWaitSuccess(paymentWaiting);
                             window.setTimeout(async function () {
                                 window.location.href = await resolveUhondoAccessUrl(transactionId);
                             }, 1500);
@@ -4075,6 +4081,7 @@ HTML;
     function resetPaymentForm() {
         paymentForm.classList.remove('is-hidden');
         paymentWaiting.hidden = true;
+        resetPinWait(paymentWaiting);
         paymentSubmitButton.textContent = 'Lipia {$formattedPrice} TZS';
         setPaymentBusy(false);
     }
@@ -4158,6 +4165,10 @@ HTML;
         $formattedPrice = number_format((float) $price);
         $csrfToken = csrf_token();
         $pageTitle = e($page->title);
+
+        $pinWaitCss = $this->pinWaitingStyles(['accent' => '#22c55e', 'text' => '#1e293b', 'muted' => '#94a3b8', 'screen' => '#f8fafc', 'track' => '#e2e8f0', 'success' => '#16a34a']);
+        $pinWaitHtml = $this->pinWaitingMarkup('pinWait', 'pollTimer', 'pollBar', false);
+        $pinWaitJs = $this->pinWaitingScript();
 
         $html = <<<HTML
 <!DOCTYPE html>
@@ -4448,17 +4459,6 @@ HTML;
             animation:spin .8s linear infinite;
         }
         .spinner-sm{width:18px;height:18px;border-width:3px}
-        .polling{
-            position:relative;width:96px;height:96px;margin:0 auto 28px;
-            display:flex;align-items:center;justify-content:center;
-        }
-        .polling::before,.polling::after{
-            content:"";position:absolute;inset:0;border-radius:50%;border:4px solid #f1f5f9;
-        }
-        .polling::after{border-color:#22c55e transparent transparent transparent;animation:spin .9s linear infinite}
-        #pollTimer{position:relative;font-size:18px;font-weight:900;color:#1e293b}
-        .poll-title{margin:0 0 8px;font-size:20px;font-weight:900;color:#1e293b;text-align:center}
-        .poll-desc{margin:0;padding:0 24px;font-size:13px;font-weight:500;color:#94a3b8;text-align:center;line-height:1.5}
         .state-box{text-align:center;padding:8px 0}
         .state-ico{font-size:40px;line-height:1;margin-bottom:10px}
         .state-title{margin:0 0 8px;font-size:20px;font-weight:900;color:#1e293b}
@@ -4470,6 +4470,7 @@ HTML;
             background:#0f172a;color:#fff;font-size:14px;font-weight:900;cursor:pointer;
         }
         @keyframes spin{to{transform:rotate(360deg)}}
+        {$pinWaitCss}
 
         .preview-overlay{
             position:fixed;inset:0;z-index:120;
@@ -4615,9 +4616,7 @@ HTML;
     </section>
 
     <section id="pollingUI" class="is-hidden">
-        <div class="polling"><span id="pollTimer">120</span></div>
-        <p class="poll-title">Tunasubiri Malipo...</p>
-        <p class="poll-desc">Angalia simu yako kisha uweke PIN kukamilisha muamala.</p>
+        {$pinWaitHtml}
     </section>
 
     <section id="successUI" class="is-hidden">
@@ -4658,6 +4657,8 @@ HTML;
     var payTxt = document.getElementById('payTxt');
     var paySpin = document.getElementById('paySpin');
     var pollTimer = document.getElementById('pollTimer');
+    var pollBar = document.getElementById('pollBar');
+{$pinWaitJs}
     var failTxt = document.getElementById('failTxt');
 
     var pollingInterval = null;
@@ -4866,14 +4867,14 @@ HTML;
         stopPolling();
         var seconds = 120;
         var ticks = 0;
-        pollTimer.textContent = seconds;
+        setPinWaitSeconds(pollTimer, pollBar, seconds, 120);
 
         countdownInterval = setInterval(function () {
             seconds--;
             if (seconds < 0) {
                 seconds = 0;
             }
-            pollTimer.textContent = seconds;
+            setPinWaitSeconds(pollTimer, pollBar, seconds, 120);
         }, 1000);
 
         pollingInterval = setInterval(async function () {
@@ -5842,6 +5843,90 @@ HTML;
         $disk = Storage::disk('public');
 
         return $disk->exists($videoPath) && $disk->size($videoPath) > 0;
+    }
+
+    /**
+     * Styles for the animated "waiting for PIN confirmation" panel shown while a payment is pending.
+     *
+     * @param  array{accent: string, text: string, muted: string, screen: string, track: string, success: string}  $colors
+     */
+    private function pinWaitingStyles(array $colors): string
+    {
+        return '.pin-wait{--pw-accent:'.$colors['accent'].';--pw-text:'.$colors['text'].';--pw-muted:'.$colors['muted'].';--pw-screen:'.$colors['screen'].';--pw-track:'.$colors['track'].';--pw-success:'.$colors['success'].';display:flex;flex-direction:column;align-items:center;padding:10px 0 4px;color:var(--pw-text);text-align:center}'
+            .'.pin-wait[hidden]{display:none!important}'
+            .'.pin-wait-visual{position:relative;display:grid;place-items:center;width:124px;height:124px;margin-bottom:14px}'
+            .'.pin-wait-ripple{position:absolute;inset:12px;border:2px solid var(--pw-accent);border-radius:50%;opacity:0;animation:pwRipple 2s ease-out infinite}'
+            .'.pin-wait-ripple-late{animation-delay:1s}'
+            .'.pin-wait-phone{position:relative;display:flex;align-items:center;justify-content:center;width:54px;height:90px;border:3px solid var(--pw-accent);border-radius:13px;background:var(--pw-screen);animation:pwBuzz 2.2s ease-in-out infinite}'
+            .'.pin-wait-notch{position:absolute;top:6px;left:50%;width:16px;height:3px;border-radius:2px;background:var(--pw-accent);opacity:.6;transform:translateX(-50%)}'
+            .'.pin-wait-dots{display:flex;gap:4px}'
+            .'.pin-wait-dots i{width:7px;height:7px;border-radius:50%;background:var(--pw-muted);opacity:.35;animation:pwDot 1.6s ease-in-out infinite}'
+            .'.pin-wait-dots i:nth-child(2){animation-delay:.2s}.pin-wait-dots i:nth-child(3){animation-delay:.4s}.pin-wait-dots i:nth-child(4){animation-delay:.6s}'
+            .'.pin-wait-check{display:none;color:var(--pw-success);font-size:30px;font-weight:900;line-height:1}'
+            .'.pin-wait .pin-wait-title{margin:0 0 6px;color:var(--pw-text);font-size:17px;font-weight:900;line-height:1.3}'
+            .'.pin-wait .pin-wait-desc{max-width:300px;margin:0 0 14px;color:var(--pw-muted);font-size:13px;line-height:1.5}'
+            .'.pin-wait .pin-wait-timer{margin-bottom:8px;color:var(--pw-muted);font-size:12px;font-weight:700}'
+            .'.pin-wait .pin-wait-timer span{color:var(--pw-text);font-size:15px;font-weight:900;font-variant-numeric:tabular-nums}'
+            .'.pin-wait-track{width:100%;max-width:280px;height:6px;overflow:hidden;border-radius:999px;background:var(--pw-track)}'
+            .'.pin-wait-bar{display:block;width:100%;height:100%;border-radius:inherit;background:var(--pw-accent);transition:width 1s linear}'
+            .'.pin-wait.is-success .pin-wait-dots,.pin-wait.is-success .pin-wait-ripple{display:none}'
+            .'.pin-wait.is-success .pin-wait-check{display:block}'
+            .'.pin-wait.is-success .pin-wait-phone{border-color:var(--pw-success);animation:none}'
+            .'.pin-wait.is-success .pin-wait-timer,.pin-wait.is-success .pin-wait-track{visibility:hidden}'
+            .'@keyframes pwRipple{0%{opacity:.75;transform:scale(.6)}100%{opacity:0;transform:scale(1.3)}}'
+            .'@keyframes pwBuzz{0%,68%,100%{transform:rotate(0)}72%{transform:rotate(-7deg)}76%{transform:rotate(7deg)}80%{transform:rotate(-5deg)}84%{transform:rotate(5deg)}88%{transform:rotate(0)}}'
+            .'@keyframes pwDot{0%,100%{opacity:.35;transform:scale(1)}30%{opacity:1;transform:scale(1.3);background:var(--pw-accent)}}'
+            .'@media (prefers-reduced-motion:reduce){.pin-wait *{animation:none!important}}';
+    }
+
+    /**
+     * Markup for the animated "waiting for PIN confirmation" panel.
+     */
+    private function pinWaitingMarkup(string $containerId, string $timerId, string $barId, bool $hidden = true): string
+    {
+        return '<div class="pin-wait" id="'.$containerId.'"'.($hidden ? ' hidden' : '').' role="status" aria-live="polite">'
+            .'<div class="pin-wait-visual" aria-hidden="true">'
+            .'<span class="pin-wait-ripple"></span><span class="pin-wait-ripple pin-wait-ripple-late"></span>'
+            .'<div class="pin-wait-phone"><span class="pin-wait-notch"></span>'
+            .'<span class="pin-wait-dots"><i></i><i></i><i></i><i></i></span>'
+            .'<span class="pin-wait-check">&#10003;</span></div>'
+            .'</div>'
+            .'<p class="pin-wait-title" data-pin-title>Tunasubiri uthibitisho wa PIN</p>'
+            .'<p class="pin-wait-desc" data-pin-desc>Angalia simu yako na uweke PIN ili kukamilisha malipo.</p>'
+            .'<div class="pin-wait-timer"><span id="'.$timerId.'">120</span> sekunde zimebaki</div>'
+            .'<div class="pin-wait-track"><span class="pin-wait-bar" id="'.$barId.'"></span></div>'
+            .'</div>';
+    }
+
+    /**
+     * Client helpers that drive the PIN waiting panel's countdown and success state.
+     */
+    private function pinWaitingScript(): string
+    {
+        return <<<'JS'
+    function setPinWaitSeconds(timerElement, barElement, seconds, totalSeconds) {
+        if (timerElement) {
+            timerElement.textContent = seconds;
+        }
+        if (barElement) {
+            barElement.style.width = Math.max(0, Math.min(100, (seconds / totalSeconds) * 100)) + '%';
+        }
+    }
+
+    function setPinWaitSuccess(container) {
+        if (!container) return;
+        container.classList.add('is-success');
+        container.querySelector('[data-pin-title]').textContent = 'Malipo yamekamilika!';
+        container.querySelector('[data-pin-desc]').textContent = 'Asante. Unaelekezwa kwenye maudhui kamili...';
+    }
+
+    function resetPinWait(container) {
+        if (!container) return;
+        container.classList.remove('is-success');
+        container.querySelector('[data-pin-title]').textContent = 'Tunasubiri uthibitisho wa PIN';
+        container.querySelector('[data-pin-desc]').textContent = 'Angalia simu yako na uweke PIN ili kukamilisha malipo.';
+    }
+JS;
     }
 
     /**

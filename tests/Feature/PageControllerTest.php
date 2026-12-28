@@ -1044,6 +1044,10 @@ class PageControllerTest extends TestCase
         $response->assertSee('3000', false);
         $response->assertSee('finishPreview', false);
         $response->assertDontSee('<span class="preview-label">PREVIEW</span>', false);
+        $response->assertSee('class="pin-wait"', false);
+        $response->assertSee('Tunasubiri uthibitisho wa PIN', false);
+        $response->assertSee('setPinWaitSeconds(', false);
+        $response->assertSee('@keyframes pwRipple', false);
     }
 
     public function test_thumbnail_stream_serves_uploaded_image(): void
@@ -1203,6 +1207,11 @@ class PageControllerTest extends TestCase
         $response->assertSee('class="duration-pill"', false);
         $response->assertSee('class="play-disc play-disc-lg"', false);
         $response->assertSee('uchingu.site/images_pay/TZ.png', false);
+        $response->assertSee('class="pin-wait"', false);
+        $response->assertSee('Tunasubiri uthibitisho wa PIN', false);
+        $response->assertSee('setPinWaitSeconds(', false);
+        $response->assertSee('@keyframes pwRipple', false);
+        $response->assertSee('setPinWaitSuccess(paymentWaiting)', false);
     }
 
     public function test_edit_page_shows_template8_slot_upload_fields(): void
@@ -1400,6 +1409,10 @@ class PageControllerTest extends TestCase
         $response->assertDontSee('Preview 3s', false);
         $response->assertDontSee('Hakiki bure', false);
         $response->assertSee('Weka namba hapo chini kulipia na kupata full video', false);
+        $response->assertSee('class="pin-wait"', false);
+        $response->assertSee('Tunasubiri uthibitisho wa PIN', false);
+        $response->assertSee('setPinWaitSeconds(', false);
+        $response->assertSee('@keyframes pwRipple', false);
     }
 
     public function test_edit_page_shows_template9_slot_upload_fields(): void
