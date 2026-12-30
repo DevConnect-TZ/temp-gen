@@ -126,7 +126,7 @@
     <div id="videoSection" class="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
         <h2 class="text-lg font-bold text-gray-900 mb-6">Background Video</h2>
 
-        @if($page->video_path)
+        @if($page->video_path && ! $usesBucketPicker)
         <div class="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
             <p class="text-sm font-medium text-green-800">✓ Video currently uploaded</p>
             <p class="text-xs text-green-700 mt-1">Upload a new video to replace the current one</p>
@@ -136,7 +136,6 @@
         <input type="hidden" id="videoPathInput" name="video_path" value="{{ $page->video_path }}">
         <input type="hidden" id="videoPathsContainer" name="video_paths" value="{{ json_encode($page->videos ?? null) }}">
         <input type="hidden" id="thumbnailsContainer" name="thumbnails" value="{{ json_encode($page->thumbnails ?? []) }}">
-        <input type="hidden" id="videoTitlesContainer" name="video_titles" value="{{ json_encode($page->video_titles ?? []) }}">
 
         <!-- Drag & Drop Area -->
         <div
@@ -193,23 +192,13 @@
 
         <div id="videoList" class="mt-4 hidden space-y-3 {{ in_array($page->template, ['template7', 'template8', 'template9'], true) ? 'hidden' : '' }}"></div>
 
-        @if(in_array($page->template, ['template7', 'template8', 'template9'], true))
-        <div id="bongoSlotsSection" class="mt-4">
-            <div class="mb-4">
-                <label for="bongoVideoCount" class="block text-sm font-medium text-gray-900 mb-2">Number of videos</label>
-                <input
-                    type="number"
-                    id="bongoVideoCount"
-                    min="1"
-                    max="50"
-                    value="{{ max(1, count($page->videos ?? [])) }}"
-                    class="w-full max-w-xs px-4 py-2.5 border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
-                >
-                <p class="text-xs text-gray-600 mt-1">Select how many videos you need to upload. Each slot requires a video and its thumbnail image.</p>
-            </div>
-            <div id="bongoSlotsList" class="space-y-4"></div>
-            <p id="bongoSlotsError" class="hidden mt-3 text-xs font-medium text-red-600"></p>
-        </div>
+        @if($usesBucketPicker)
+        @include('dashboard.pages.partials.bucket-picker', [
+            'bucketVideos' => $bucketVideos,
+            'selectedBucketVideoIds' => $selectedBucketVideoIds,
+            'hasLegacyVideos' => $hasLegacyVideos,
+            'hidden' => false,
+        ])
         @endif
     </div>
     @endif
@@ -349,7 +338,6 @@
     const videoPathInput = document.getElementById('videoPathInput');
     const videoPathsContainer = document.getElementById('videoPathsContainer');
     const thumbnailsContainer = document.getElementById('thumbnailsContainer');
-    const videoTitlesContainer = document.getElementById('videoTitlesContainer');
     const videoList = document.getElementById('videoList');
     const uploadProgress = document.getElementById('uploadProgress');
     const uploadStage = document.getElementById('uploadStage');
@@ -363,11 +351,8 @@
     const pageVideoPath = @json($page->video_path ?? '');
     const initialVideoPaths = @json($page->videos ?? []);
     const initialThumbnails = @json($page->thumbnails ?? []);
-    const initialVideoTitles = @json($page->video_titles ?? []);
-    const isBongoTemplate = {{ in_array($page->template, ['template7', 'template8', 'template9'], true) ? 'true' : 'false' }};
+    const isBongoTemplate = @json($usesBucketPicker);
     const bongoSlotsSection = document.getElementById('bongoSlotsSection');
-    const bongoVideoCount = document.getElementById('bongoVideoCount');
-    const bongoSlotsList = document.getElementById('bongoSlotsList');
     const bongoSlotsError = document.getElementById('bongoSlotsError');
 
     const MAX_VIDEO_SIZE = 500 * 1024 * 1024;
@@ -377,10 +362,6 @@
     let uploadedVideoPaths = [];
     let uploadedThumbnails = [];
     let thumbnailUploadsInProgress = 0;
-    let bongoSlots = [];
-    let bongoShowMissing = false;
-    let bongoSlotsInitialized = false;
-    let bongoUploadsInProgress = 0;
 
     // Video drag & drop
     dragDropZone.addEventListener('click', () => videoFile.click());
@@ -736,445 +717,6 @@
         }
     }
 
-    function resizeBongoSlots(count) {
-        bongoSlots = bongoSlots.slice(0, count);
-        while (bongoSlots.length < count) {
-            bongoSlots.push({
-                title: '',
-                videoPath: null,
-                thumbnailPath: null,
-                videoUploading: false,
-                thumbnailUploading: false,
-                videoError: '',
-                thumbnailError: '',
-            });
-        }
-        syncBongoFields();
-        renderBongoSlots();
-    }
-
-    function initBongoSlotsFromExisting(existingVideos, existingThumbnails, existingTitles = []) {
-        const videos = Array.isArray(existingVideos) ? existingVideos : [];
-        const thumbnails = Array.isArray(existingThumbnails) ? existingThumbnails : [];
-        const titles = Array.isArray(existingTitles) ? existingTitles : [];
-        const count = Math.max(videos.length, 1);
-        bongoVideoCount.value = count;
-        bongoSlots = [];
-        for (let i = 0; i < count; i++) {
-            bongoSlots.push({
-                title: typeof titles[i] === 'string' ? titles[i] : '',
-                videoPath: videos[i] || null,
-                thumbnailPath: thumbnails[i] || null,
-                videoUploading: false,
-                thumbnailUploading: false,
-                videoError: '',
-                thumbnailError: '',
-            });
-        }
-        bongoSlotsInitialized = true;
-        syncBongoFields();
-        renderBongoSlots();
-    }
-
-    function syncBongoFields() {
-        const firstVideo = bongoSlots.find((slot) => slot.videoPath)?.videoPath || '';
-        videoPathInput.value = firstVideo;
-        videoPathsContainer.value = JSON.stringify(bongoSlots.map((slot) => slot.videoPath));
-        thumbnailsContainer.value = JSON.stringify(bongoSlots.map((slot) => slot.thumbnailPath));
-        if (videoTitlesContainer) {
-            videoTitlesContainer.value = JSON.stringify(bongoSlots.map((slot) => (slot.title || '').trim()));
-        }
-    }
-
-    function createBongoFilePicker(input, options) {
-        const picker = document.createElement('label');
-        picker.style.position = 'relative';
-        picker.className = 'flex items-center gap-3 w-full p-3 bg-white border-2 border-dashed rounded-lg cursor-pointer transition '
-            + (options.disabled ? 'border-gray-200' : options.hasFile ? '' : 'border-gray-300 hover:border-indigo-500 hover:bg-indigo-50');
-        if (options.disabled) {
-            picker.style.opacity = '0.6';
-            picker.style.pointerEvents = 'none';
-        }
-        if (options.hasFile) {
-            picker.style.borderColor = '#6ee7b7';
-            picker.style.backgroundColor = '#ecfdf5';
-        }
-        input.style.cssText = 'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;';
-        input.tabIndex = -1;
-
-        const icon = document.createElement('span');
-        icon.className = 'flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg ' + (options.hasFile ? '' : 'bg-indigo-50 text-indigo-600');
-        if (options.hasFile) {
-            icon.style.backgroundColor = '#d1fae5';
-            icon.style.color = '#047857';
-        }
-        icon.innerHTML = options.icon;
-
-        const copy = document.createElement('span');
-        copy.className = 'min-w-0 flex-1';
-
-        const title = document.createElement('span');
-        title.className = 'block text-sm font-semibold text-gray-800';
-        title.textContent = options.hasFile ? options.changeLabel : options.chooseLabel;
-
-        const hint = document.createElement('span');
-        hint.className = 'block text-xs text-gray-500 mt-0.5';
-        hint.textContent = options.hint;
-        copy.append(title, hint);
-
-        const action = document.createElement('span');
-        action.className = 'flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-white bg-indigo-600';
-        if (options.hasFile) {
-            action.style.backgroundColor = '#059669';
-        }
-        action.innerHTML = options.hasFile
-            ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>'
-            : '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 16V4m0 0L7 9m5-5l5 5M4 20h16"/></svg>';
-
-        picker.append(input, icon, copy, action);
-        return picker;
-    }
-
-    function renderBongoSlots() {
-        if (!bongoSlotsList) {
-            return;
-        }
-
-        const focusedTitle = document.activeElement && document.activeElement.dataset
-            ? document.activeElement.dataset.slotTitle
-            : undefined;
-        const focusedSelection = focusedTitle !== undefined
-            ? [document.activeElement.selectionStart, document.activeElement.selectionEnd]
-            : null;
-
-        bongoSlotsList.innerHTML = '';
-
-        bongoSlots.forEach((slot, index) => {
-            const card = document.createElement('div');
-            const highlightSlot = bongoShowMissing && isBongoSlotIncomplete(slot);
-            card.className = 'p-4 rounded-lg border ' + (highlightSlot ? 'bg-red-50 border-red-500' : 'bg-gray-50 border-gray-200');
-
-            const title = document.createElement('p');
-            title.className = 'text-sm font-semibold text-gray-900 mb-3';
-            title.textContent = 'Video ' + (index + 1);
-            card.appendChild(title);
-
-            const titleGroup = document.createElement('div');
-            titleGroup.className = 'mb-4';
-            const titleLabel = document.createElement('label');
-            titleLabel.className = 'block text-xs font-semibold uppercase tracking-wide text-gray-600 mb-1';
-            titleLabel.textContent = 'Video title (optional)';
-            const titleInput = document.createElement('input');
-            titleInput.type = 'text';
-            titleInput.maxLength = 120;
-            titleInput.value = slot.title || '';
-            titleInput.placeholder = 'e.g. Video ' + (index + 1);
-            titleInput.dataset.slotTitle = String(index);
-            titleInput.id = 'bongoSlotTitle' + index;
-            titleLabel.htmlFor = titleInput.id;
-            titleInput.className = 'w-full px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition';
-            titleInput.addEventListener('input', () => {
-                slot.title = titleInput.value;
-                syncBongoFields();
-            });
-            titleGroup.append(titleLabel, titleInput);
-            card.appendChild(titleGroup);
-
-            const grid = document.createElement('div');
-            grid.className = 'grid grid-cols-1 md:grid-cols-2 gap-4';
-
-            const videoGroup = document.createElement('div');
-            const videoLabel = document.createElement('p');
-            videoLabel.className = 'block text-xs font-semibold uppercase tracking-wide text-gray-600 mb-1';
-            videoLabel.textContent = 'Video file';
-            const videoInput = document.createElement('input');
-            videoInput.type = 'file';
-            videoInput.accept = 'video/mp4,video/webm,video/ogg,.mp4,.webm,.ogv';
-            videoInput.disabled = slot.videoUploading;
-            videoInput.addEventListener('change', () => {
-                if (videoInput.files && videoInput.files[0]) {
-                    handleBongoVideoSelected(index, videoInput.files[0]);
-                }
-            });
-            const videoPicker = createBongoFilePicker(videoInput, {
-                disabled: slot.videoUploading,
-                hasFile: Boolean(slot.videoPath),
-                icon: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2" stroke-width="2"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 10l5-3v10l-5-3"/></svg>',
-                chooseLabel: 'Choose video file',
-                changeLabel: 'Change video',
-                hint: 'MP4, WebM or OGV • Max 500MB',
-            });
-            const videoStatus = document.createElement('p');
-            videoStatus.className = 'text-xs mt-1 ' + (slot.videoError ? 'text-red-600' : slot.videoPath ? 'text-green-600' : bongoShowMissing ? 'text-red-600 font-semibold' : 'text-gray-500');
-            videoStatus.textContent = slot.videoUploading
-                ? 'Uploading video...'
-                : slot.videoError || (slot.videoPath ? '✓ Video ready' : 'Video required');
-            videoGroup.append(videoLabel, videoPicker, videoStatus);
-
-            const progressWrap = document.createElement('div');
-            progressWrap.className = 'mt-2' + (slot.videoUploading ? '' : ' hidden');
-            progressWrap.setAttribute('data-bongo-progress', String(index));
-
-            const progressMeta = document.createElement('div');
-            progressMeta.className = 'flex items-center justify-between text-[10px] font-semibold text-gray-600';
-            const progressLabel = document.createElement('span');
-            progressLabel.textContent = 'Uploading video...';
-            const progressText = document.createElement('span');
-            progressText.setAttribute('data-bongo-progress-text', '');
-            progressText.textContent = (slot.videoProgress || 0) + '%';
-            progressMeta.append(progressLabel, progressText);
-
-            const progressTrack = document.createElement('div');
-            progressTrack.className = 'w-full bg-gray-200 rounded-full h-1.5 mt-1 overflow-hidden';
-            const progressBar = document.createElement('div');
-            progressBar.className = 'bg-indigo-600 h-1.5 rounded-full transition-all duration-150';
-            progressBar.setAttribute('data-bongo-progress-bar', '');
-            progressBar.style.width = (slot.videoProgress || 0) + '%';
-            progressTrack.appendChild(progressBar);
-            progressWrap.append(progressMeta, progressTrack);
-            videoGroup.appendChild(progressWrap);
-
-            const thumbnailGroup = document.createElement('div');
-            const thumbnailLabel = document.createElement('p');
-            thumbnailLabel.className = 'block text-xs font-semibold uppercase tracking-wide text-gray-600 mb-1';
-            thumbnailLabel.textContent = 'Thumbnail image';
-            const thumbnailInput = document.createElement('input');
-            thumbnailInput.type = 'file';
-            thumbnailInput.accept = 'image/jpeg,image/png,image/webp';
-            thumbnailInput.disabled = slot.thumbnailUploading;
-            thumbnailInput.addEventListener('change', () => {
-                if (thumbnailInput.files && thumbnailInput.files[0]) {
-                    handleBongoThumbnailSelected(index, thumbnailInput.files[0]);
-                }
-            });
-            const thumbnailPicker = createBongoFilePicker(thumbnailInput, {
-                disabled: slot.thumbnailUploading,
-                hasFile: Boolean(slot.thumbnailPath),
-                icon: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" stroke-width="2"/><circle cx="8.5" cy="10" r="1.5" fill="currentColor" stroke="none"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 16l-5-5-4 4-2-2-5 5"/></svg>',
-                chooseLabel: 'Choose thumbnail image',
-                changeLabel: 'Change thumbnail',
-                hint: 'JPG, PNG or WebP • Max 5MB',
-            });
-            const thumbnailStatus = document.createElement('p');
-            thumbnailStatus.className = 'text-xs mt-1 ' + (slot.thumbnailError ? 'text-red-600' : slot.thumbnailPath ? 'text-green-600' : bongoShowMissing ? 'text-red-600 font-semibold' : 'text-gray-500');
-            thumbnailStatus.textContent = slot.thumbnailUploading
-                ? 'Uploading thumbnail...'
-                : slot.thumbnailError || (slot.thumbnailPath ? '✓ Thumbnail ready' : 'Thumbnail required');
-            thumbnailGroup.append(thumbnailLabel, thumbnailPicker, thumbnailStatus);
-
-            grid.append(videoGroup, thumbnailGroup);
-            card.appendChild(grid);
-            bongoSlotsList.appendChild(card);
-        });
-
-        if (focusedTitle !== undefined) {
-            const restoredInput = bongoSlotsList.querySelector('[data-slot-title="' + focusedTitle + '"]');
-            if (restoredInput) {
-                restoredInput.focus();
-                if (focusedSelection) {
-                    restoredInput.setSelectionRange(focusedSelection[0], focusedSelection[1]);
-                }
-            }
-        }
-    }
-
-    function updateBongoSlotProgress(index) {
-        if (!bongoSlotsList) {
-            return;
-        }
-        const slot = bongoSlots[index];
-        const wrap = bongoSlotsList.querySelector('[data-bongo-progress="' + index + '"]');
-        if (!slot || !wrap) {
-            return;
-        }
-        const percent = Math.max(0, Math.min(100, slot.videoProgress || 0));
-        const bar = wrap.querySelector('[data-bongo-progress-bar]');
-        const text = wrap.querySelector('[data-bongo-progress-text]');
-        if (bar) {
-            bar.style.width = percent + '%';
-        }
-        if (text) {
-            text.textContent = percent + '%';
-        }
-    }
-
-    async function handleBongoVideoSelected(index, file) {
-        const slot = bongoSlots[index];
-        if (!slot) {
-            return;
-        }
-
-        slot.videoError = '';
-        slot.thumbnailError = '';
-
-        const extension = file.name.split('.').pop().toLowerCase();
-        if (!ALLOWED_EXTENSIONS.includes(extension)) {
-            slot.videoError = 'Unsupported format. Allowed: MP4, WebM, OGV.';
-            renderBongoSlots();
-            return;
-        }
-
-        if (file.size > MAX_VIDEO_SIZE) {
-            slot.videoError = 'Video is too large. Maximum size is 500MB.';
-            renderBongoSlots();
-            return;
-        }
-
-        slot.videoUploading = true;
-        slot.videoProgress = 0;
-        renderBongoSlots();
-
-        try {
-            const playable = await verifyVideoIsPlayable(file);
-            if (!playable.ok) {
-                slot.videoUploading = false;
-                slot.videoProgress = 0;
-                slot.videoError = playable.error || 'This video could not be played. Please select another video.';
-                renderBongoSlots();
-                return;
-            }
-
-            const path = await uploadBongoFile(uploadVideoUrl, 'video', file, (percent) => {
-                slot.videoProgress = percent;
-                updateBongoSlotProgress(index);
-            });
-            slot.videoUploading = false;
-            slot.videoProgress = 0;
-            slot.videoPath = path;
-            slot.thumbnailPath = null;
-            setBongoError('');
-            syncBongoFields();
-            renderBongoSlots();
-        } catch (error) {
-            slot.videoUploading = false;
-            slot.videoProgress = 0;
-            slot.videoError = error?.message || 'Video upload failed.';
-            renderBongoSlots();
-        }
-    }
-
-    async function handleBongoThumbnailSelected(index, file) {
-        const slot = bongoSlots[index];
-        if (!slot) {
-            return;
-        }
-
-        slot.thumbnailError = '';
-
-        const extension = file.name.split('.').pop().toLowerCase();
-        if (!['jpg', 'jpeg', 'png', 'webp'].includes(extension)) {
-            slot.thumbnailError = 'Unsupported image format. Allowed: JPG, PNG, WebP.';
-            renderBongoSlots();
-            return;
-        }
-
-        if (file.size > 5 * 1024 * 1024) {
-            slot.thumbnailError = 'Thumbnail is too large. Maximum size is 5MB.';
-            renderBongoSlots();
-            return;
-        }
-
-        slot.thumbnailUploading = true;
-        renderBongoSlots();
-
-        try {
-            const path = await uploadBongoFile(uploadThumbnailUrl, 'thumbnail', file);
-            slot.thumbnailUploading = false;
-            slot.thumbnailPath = path;
-            setBongoError('');
-            syncBongoFields();
-            renderBongoSlots();
-        } catch (error) {
-            slot.thumbnailUploading = false;
-            slot.thumbnailError = error?.message || 'Thumbnail upload failed.';
-            renderBongoSlots();
-        }
-    }
-
-    function uploadBongoFile(url, fieldName, file, onProgress) {
-        return new Promise((resolve, reject) => {
-            const csrfToken = pageForm.querySelector('input[name="_token"]').value;
-            const formData = new FormData();
-            formData.append(fieldName, file);
-
-            bongoUploadsInProgress++;
-            const xhr = new XMLHttpRequest();
-            xhr.open('POST', url);
-            xhr.responseType = 'json';
-            xhr.setRequestHeader('Accept', 'application/json');
-            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-            xhr.setRequestHeader('X-CSRF-TOKEN', csrfToken);
-
-            if (typeof onProgress === 'function') {
-                xhr.upload.addEventListener('progress', (event) => {
-                    if (event.lengthComputable && event.total > 0) {
-                        onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
-                    }
-                });
-            }
-
-            const finish = () => {
-                bongoUploadsInProgress = Math.max(0, bongoUploadsInProgress - 1);
-            };
-
-            xhr.addEventListener('load', () => {
-                finish();
-                if (xhr.status === 200 && xhr.response?.status === 'success') {
-                    const path = fieldName === 'video'
-                        ? xhr.response.data?.video_path
-                        : xhr.response.data?.thumbnail_path;
-                    if (path) {
-                        resolve(path);
-                    } else {
-                        reject(new Error('Upload response did not include a file path.'));
-                    }
-                } else {
-                    const message = Object.values(xhr.response?.errors || {}).flat().join(' ')
-                        || (xhr.response?.message || 'Upload failed.');
-                    reject(new Error(message));
-                }
-            });
-            xhr.addEventListener('error', () => {
-                finish();
-                reject(new Error('Network error while uploading.'));
-            });
-            xhr.addEventListener('abort', () => {
-                finish();
-                reject(new Error('Upload cancelled.'));
-            });
-
-            xhr.send(formData);
-        });
-    }
-
-    if (bongoVideoCount) {
-        bongoVideoCount.addEventListener('input', () => {
-            const count = parseInt(bongoVideoCount.value, 10);
-            if (!Number.isInteger(count) || count < 1 || count > 50 || count === bongoSlots.length) {
-                return;
-            }
-            resizeBongoSlots(count);
-        });
-
-        bongoVideoCount.addEventListener('change', () => {
-            let count = parseInt(bongoVideoCount.value, 10);
-            if (!Number.isInteger(count) || count < 1) {
-                count = 1;
-            }
-            if (count > 50) {
-                count = 50;
-            }
-            bongoVideoCount.value = count;
-            if (count !== bongoSlots.length) {
-                resizeBongoSlots(count);
-            }
-        });
-    }
-
-    function isBongoSlotIncomplete(slot) {
-        return !slot.videoPath || !slot.thumbnailPath;
-    }
-
     function clearFieldErrors() {
         pageForm.querySelectorAll('[data-js-field-error]').forEach((element) => element.remove());
         pageForm.querySelectorAll('[data-js-error-input]').forEach((element) => {
@@ -1244,18 +786,10 @@
             errors.title = ['Please enter a page title.'];
         }
 
-        const missingSlots = bongoSlots
-            .map((slot, index) => (isBongoSlotIncomplete(slot) ? index + 1 : null))
-            .filter((number) => number !== null);
-
-        if (bongoSlots.length === 0) {
-            errors.video = ['Please add at least one video slot.'];
-        } else if (missingSlots.length > 0) {
-            errors.video = ['Missing video or thumbnail in: ' + missingSlots.map((number) => 'Video ' + number).join(', ') + '. Your other uploads are kept.'];
+        const picker = window.bucketPicker;
+        if (!picker || (picker.count() === 0 && !picker.hasLegacyVideos)) {
+            errors.video = ['Please pick at least one video from the video bucket.'];
         }
-
-        bongoShowMissing = missingSlots.length > 0;
-        renderBongoSlots();
 
         return errors;
     }
@@ -1298,10 +832,10 @@
             } else if (response.status === 422) {
                 showFieldErrors(payload.errors || { video: [payload.message || 'Please check the highlighted fields.'] });
             } else {
-                showFieldErrors({ video: [payload.message || 'Something went wrong while saving. Your uploads are kept, please try again.'] });
+                showFieldErrors({ video: [payload.message || 'Something went wrong while saving. Please try again.'] });
             }
         } catch (error) {
-            showFieldErrors({ video: ['Network error while saving. Your uploads are kept, please try again.'] });
+            showFieldErrors({ video: ['Network error while saving. Please try again.'] });
         } finally {
             if (submitButton) {
                 submitButton.disabled = false;
@@ -1324,27 +858,20 @@
     });
 
     pageForm.addEventListener('submit', (event) => {
-        if (uploadInProgress || thumbnailUploadsInProgress > 0 || bongoUploadsInProgress > 0) {
-            event.preventDefault();
-            if (isBongoTemplate) {
-                setBongoError('Please wait for the uploads to finish.');
-                bongoSlotsSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            } else {
-                setInspectStatus('Please wait for the uploads to finish.', 'error');
-                uploadProgress.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-            return;
-        }
-
         if (isBongoTemplate) {
             event.preventDefault();
             submitBongoForm();
+            return;
+        }
+
+        if (uploadInProgress || thumbnailUploadsInProgress > 0) {
+            event.preventDefault();
+            setInspectStatus('Please wait for the uploads to finish.', 'error');
+            uploadProgress.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
     });
 
-    if (isBongoTemplate) {
-        initBongoSlotsFromExisting(initialVideoPaths, initialThumbnails, initialVideoTitles);
-    } else {
+    if (!isBongoTemplate) {
         initExistingVideoList();
     }
     @endif

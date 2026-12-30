@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BucketVideo;
 use App\Models\Page;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -12,6 +13,11 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class PageController extends Controller
 {
+    /**
+     * Gallery templates whose videos are picked from the shared video bucket.
+     */
+    private const BUCKET_TEMPLATES = ['template7', 'template8', 'template9'];
+
     /**
      * Display a listing of pages (admin dashboard).
      */
@@ -27,7 +33,9 @@ class PageController extends Controller
      */
     public function create()
     {
-        return view('dashboard.pages.create');
+        return view('dashboard.pages.create', [
+            'bucketVideos' => BucketVideo::query()->latest()->get(),
+        ]);
     }
 
     /**
@@ -45,16 +53,20 @@ class PageController extends Controller
             'pesalink_account_id' => 'nullable|required_if:payment_gateway,pesalink|exists:pesa_link_accounts,id',
             'payment_delay' => 'nullable|integer|min:0',
         ];
-        if (in_array($request->input('template'), ['custom', 'template5', 'template6', 'template7', 'template8', 'template9'], true)) {
+        if (in_array($request->input('template'), ['custom', 'template5', 'template6'], true)) {
             $rules['video'] = 'nullable|file|mimes:mp4,webm,ogv|max:512000'; // 500MB
             $rules['video_path'] = ['required_without_all:video,video_paths', 'nullable', 'string', 'regex:/^videos\/[a-zA-Z0-9_.-]+\.(mp4|webm|ogv)$/'];
             $rules['video_paths'] = ['nullable', 'string', 'json'];
             $rules['thumbnails'] = ['nullable', 'string', 'json'];
-            $rules['video_titles'] = ['nullable', 'string', 'json'];
+        }
+
+        if (in_array($request->input('template'), self::BUCKET_TEMPLATES, true)) {
+            $rules = [...$rules, ...$this->bucketVideoRules()];
         }
 
         $validated = $request->validate($rules);
-        unset($validated['video_titles']);
+        $bucketVideoIds = $validated['bucket_video_ids'] ?? [];
+        unset($validated['bucket_video_ids']);
 
         // Generate unique slug
         $baseSlug = Str::slug($request->title);
@@ -70,7 +82,7 @@ class PageController extends Controller
         $validated['is_active'] = $request->has('is_active');
 
         // Handle video for custom/tiktok/reel templates (immediate upload or fallback direct file)
-        if (in_array($request->input('template'), ['custom', 'template5', 'template6', 'template7', 'template8', 'template9'], true)) {
+        if (in_array($request->input('template'), ['custom', 'template5', 'template6'], true)) {
             // Reel pages support multiple videos via a JSON list of stored paths
             $videoPaths = json_decode((string) $request->input('video_paths', ''), true);
 
@@ -106,21 +118,14 @@ class PageController extends Controller
                 if ($thumbnailPaths !== null) {
                     $validated['thumbnails'] = $thumbnailPaths;
                 }
-
-                if (in_array($request->input('template'), ['template7', 'template8', 'template9'], true)) {
-                    $thumbnails = $validated['thumbnails'] ?? [];
-                    $providedThumbnails = collect($thumbnails)->filter(fn ($thumbnail) => is_string($thumbnail) && $thumbnail !== '');
-
-                    if ($providedThumbnails->count() !== count($validated['videos'])) {
-                        return $this->failureResponse($request, 'Each video must have a thumbnail. Please upload a thumbnail for every video slot.');
-                    }
-
-                    $validated['video_titles'] = $this->resolveVideoTitles($request, count($validated['videos'])) ?? [];
-                }
             }
         }
 
         $page = Page::create($validated);
+
+        if ($bucketVideoIds !== []) {
+            $this->syncBucketVideos($page, $bucketVideoIds);
+        }
 
         return $this->successResponse($request, 'Page created successfully! Access it at: /'.$slug, $page);
     }
@@ -143,6 +148,7 @@ class PageController extends Controller
             }
         }
 
+        $page->bucketVideos()->detach();
         $page->delete();
 
         return redirect('/pages')->with('success', 'Page deleted successfully!');
@@ -165,7 +171,15 @@ class PageController extends Controller
      */
     public function edit(Page $page)
     {
-        return view('dashboard.pages.edit', ['page' => $page]);
+        $usesBucketPicker = in_array($page->template, self::BUCKET_TEMPLATES, true);
+
+        return view('dashboard.pages.edit', [
+            'page' => $page,
+            'usesBucketPicker' => $usesBucketPicker,
+            'bucketVideos' => $usesBucketPicker ? BucketVideo::query()->latest()->get() : collect(),
+            'selectedBucketVideoIds' => $page->bucketVideos->pluck('id')->all(),
+            'hasLegacyVideos' => $usesBucketPicker && $this->hasLegacyGalleryUploads($page),
+        ]);
     }
 
     /**
@@ -183,20 +197,37 @@ class PageController extends Controller
         ];
 
         // Only validate video if custom/tiktok/reel template
-        if (in_array($page->template, ['custom', 'template5', 'template6', 'template7', 'template8', 'template9'], true)) {
+        if (in_array($page->template, ['custom', 'template5', 'template6'], true)) {
             $rules['video'] = 'nullable|file|mimes:mp4,webm,ogv|max:512000'; // 500MB
             $rules['video_path'] = ['nullable', 'string', 'regex:/^videos\/[a-zA-Z0-9_.-]+\.(mp4|webm|ogv)$/'];
             $rules['video_paths'] = ['nullable', 'string', 'json'];
             $rules['thumbnails'] = ['nullable', 'string', 'json'];
-            $rules['video_titles'] = ['nullable', 'string', 'json'];
+        }
+
+        $usesBucket = in_array($page->template, self::BUCKET_TEMPLATES, true);
+
+        if ($usesBucket) {
+            $rules = [...$rules, ...$this->bucketVideoRules(required: ! $this->hasLegacyGalleryUploads($page))];
         }
 
         $validated = $request->validate($rules);
-        unset($validated['video_titles']);
+        $bucketVideoIds = $validated['bucket_video_ids'] ?? [];
+        unset($validated['bucket_video_ids']);
         $validated['is_active'] = $request->has('is_active');
 
+        if ($usesBucket) {
+            if ($bucketVideoIds !== []) {
+                $this->syncBucketVideos($page, $bucketVideoIds);
+                $this->discardLegacyGalleryUploads($page);
+            }
+
+            $page->update($validated);
+
+            return $this->successResponse($request, 'Page updated successfully!', $page);
+        }
+
         // Handle video replacement for custom/tiktok/reel templates (immediate upload or fallback direct file)
-        if (in_array($page->template, ['custom', 'template5', 'template6', 'template7', 'template8', 'template9'], true)) {
+        if (in_array($page->template, ['custom', 'template5', 'template6'], true)) {
             // Reel pages support multiple videos via a JSON list of stored paths
             $videoPaths = json_decode((string) $request->input('video_paths', ''), true);
 
@@ -254,20 +285,6 @@ class PageController extends Controller
                         fn (string $videoPath): ?string => $oldThumbnailsByVideo[$videoPath] ?? null,
                         $validated['videos']
                     );
-                }
-
-                if (in_array($page->template, ['template7', 'template8', 'template9'], true)) {
-                    $thumbnails = $validated['thumbnails'] ?? [];
-                    $providedThumbnails = collect($thumbnails)->filter(fn ($thumbnail) => is_string($thumbnail) && $thumbnail !== '');
-
-                    if ($providedThumbnails->count() !== count($validated['videos'])) {
-                        return $this->failureResponse($request, 'Each video must have a thumbnail. Please upload a thumbnail for every video slot.');
-                    }
-
-                    $videoTitles = $this->resolveVideoTitles($request, count($validated['videos']));
-                    if ($videoTitles !== null) {
-                        $validated['video_titles'] = $videoTitles;
-                    }
                 }
             }
         }
@@ -2824,7 +2841,7 @@ HTML;
      */
     private function serveVideoZetuPage(Page $page)
     {
-        $videos = collect($page->videos ?: [])->filter();
+        $videos = collect($page->galleryVideoPaths())->filter();
         if ($videos->isEmpty() && $page->video_path) {
             $videos = collect([$page->video_path]);
         }
@@ -2833,7 +2850,7 @@ HTML;
             return route('api.page-videos.stream', [$page, 'index' => $index], false);
         });
 
-        $thumbnailPaths = collect($page->thumbnails ?: [])->values();
+        $thumbnailPaths = collect($page->galleryThumbnailPaths())->values();
         $cardsHtml = '';
 
         $featureHtml = '';
@@ -3445,7 +3462,7 @@ HTML;
      */
     private function serveKutombanaPage(Page $page)
     {
-        $videos = collect($page->videos ?: [])->filter();
+        $videos = collect($page->galleryVideoPaths())->filter();
         if ($videos->isEmpty() && $page->video_path) {
             $videos = collect([$page->video_path]);
         }
@@ -3454,7 +3471,7 @@ HTML;
             return route('api.page-videos.stream', [$page, 'index' => $index], false);
         });
 
-        $thumbnailPaths = collect($page->thumbnails ?: [])->values();
+        $thumbnailPaths = collect($page->galleryThumbnailPaths())->values();
         $cardsHtml = '';
 
         foreach ($videoUrls->values() as $index => $videoUrl) {
@@ -4164,7 +4181,7 @@ HTML;
      */
     private function serveBongoConnectionPage(Page $page)
     {
-        $videos = collect($page->videos ?: [])->filter();
+        $videos = collect($page->galleryVideoPaths())->filter();
         if ($videos->isEmpty() && $page->video_path) {
             $videos = collect([$page->video_path]);
         }
@@ -4173,7 +4190,7 @@ HTML;
             return route('api.page-videos.stream', [$page, 'index' => $index], false);
         });
 
-        $thumbnailPaths = collect($page->thumbnails ?: [])->values();
+        $thumbnailPaths = collect($page->galleryThumbnailPaths())->values();
         $cardsHtml = '';
 
         foreach ($videoUrls->values() as $index => $videoUrl) {
@@ -5755,13 +5772,14 @@ HTML;
 
         // Reel pages can stream a specific video by index (defaults to first)
         $index = (int) request()->query('index', 0);
+        $videos = $page->galleryVideoPaths();
         $videoPath = null;
 
-        if ($index > 0 && ! empty($page->videos)) {
-            $videoPath = $page->videos[$index] ?? null;
+        if ($index > 0) {
+            $videoPath = $videos[$index] ?? null;
         }
 
-        $videoPath = $videoPath ?: ($page->video_path ?: null);
+        $videoPath = $videoPath ?: ($page->video_path ?: ($videos[0] ?? null));
 
         abort_unless($videoPath, 404);
         abort_unless(Storage::disk('public')->exists($videoPath), 404);
@@ -5825,7 +5843,7 @@ HTML;
     {
         abort_unless($page->is_active, 404);
 
-        $thumbnailPath = ($page->thumbnails ?? [])[$index] ?? null;
+        $thumbnailPath = $page->galleryThumbnailPaths()[$index] ?? null;
         abort_unless(is_string($thumbnailPath) && $thumbnailPath !== '', 404);
         abort_unless(Storage::disk('public')->exists($thumbnailPath), 404);
 
@@ -5837,27 +5855,66 @@ HTML;
     }
 
     /**
-     * Read the per-video titles sent with gallery templates, aligned to the video list.
+     * Validation rules for the ordered list of bucket videos a gallery page shows.
      *
-     * @return array<int, string|null>|null null when no titles were sent
+     * @return array<string, array<int, string>>
      */
-    private function resolveVideoTitles(Request $request, int $videoCount): ?array
+    private function bucketVideoRules(bool $required = true): array
     {
-        $titles = json_decode((string) $request->input('video_titles', ''), true);
+        return [
+            'bucket_video_ids' => [$required ? 'required' : 'nullable', 'array', 'min:1', 'max:50'],
+            'bucket_video_ids.*' => ['integer', 'distinct', 'exists:bucket_videos,id'],
+        ];
+    }
 
-        if (! is_array($titles)) {
-            return null;
+    /**
+     * Link the page to the chosen bucket videos, keeping the chosen order.
+     *
+     * @param  array<int, int|string>  $bucketVideoIds
+     */
+    private function syncBucketVideos(Page $page, array $bucketVideoIds): void
+    {
+        $page->bucketVideos()->sync(
+            collect(array_values($bucketVideoIds))
+                ->mapWithKeys(fn (int|string $id, int $position): array => [(int) $id => ['position' => $position]])
+                ->all()
+        );
+    }
+
+    /**
+     * Whether a gallery page still shows its own uploaded videos instead of bucket videos.
+     */
+    private function hasLegacyGalleryUploads(Page $page): bool
+    {
+        return ! $page->usesVideoBucket()
+            && (collect($page->videos ?? [])->filter()->isNotEmpty() || filled($page->video_path));
+    }
+
+    /**
+     * Delete the page-owned video and thumbnail files of a gallery page that
+     * now uses the video bucket, and clear the columns that pointed at them.
+     */
+    private function discardLegacyGalleryUploads(Page $page): void
+    {
+        $legacyPaths = collect($page->videos ?? [])
+            ->push($page->video_path)
+            ->merge($page->thumbnails ?? [])
+            ->filter(fn ($path): bool => is_string($path) && $path !== '')
+            ->unique()
+            ->all();
+
+        if ($legacyPaths === []) {
+            return;
         }
 
-        $resolved = [];
+        Storage::disk('public')->delete($legacyPaths);
 
-        for ($index = 0; $index < $videoCount; $index++) {
-            $title = $titles[$index] ?? null;
-            $title = is_string($title) ? trim(preg_replace('/\s+/u', ' ', $title)) : '';
-            $resolved[$index] = $title === '' ? null : Str::limit($title, 120, '');
-        }
-
-        return $resolved;
+        $page->forceFill([
+            'video_path' => null,
+            'videos' => null,
+            'thumbnails' => null,
+            'video_titles' => null,
+        ])->save();
     }
 
     /**
@@ -5865,7 +5922,7 @@ HTML;
      */
     private function videoDisplayTitle(Page $page, int $index): string
     {
-        $title = ($page->video_titles ?? [])[$index] ?? null;
+        $title = $page->galleryVideoTitles()[$index] ?? null;
 
         return e(is_string($title) && trim($title) !== '' ? $title : 'Video '.($index + 1));
     }
