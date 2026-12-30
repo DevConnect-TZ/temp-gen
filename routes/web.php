@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BucketVideoController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PaymentGatewayController;
@@ -169,6 +170,15 @@ Route::middleware(['auth.custom'])->group(function () {
 
         return view('dashboard.templates.index', ['templates' => $templates]);
     })->name('templates.index');
+
+    // Video Bucket (shared videos for gallery templates)
+    Route::controller(BucketVideoController::class)->prefix('video-bucket')->group(function () {
+        Route::get('/', 'index')->name('video-bucket.index');
+        Route::post('/', 'store')->name('video-bucket.store');
+        Route::get('/{bucketVideo}/edit', 'edit')->name('video-bucket.edit');
+        Route::put('/{bucketVideo}', 'update')->name('video-bucket.update');
+        Route::delete('/{bucketVideo}', 'destroy')->name('video-bucket.destroy');
+    });
 
     // Uhondo Videos
     Route::controller(UhondoVideoController::class)->prefix('uhondo')->group(function () {
