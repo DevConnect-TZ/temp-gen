@@ -1642,4 +1642,105 @@ class PageControllerTest extends TestCase
         $this->assertModelExists($bucketVideo);
         Storage::disk('public')->assertExists([$bucketVideo->video_path, $bucketVideo->thumbnail_path]);
     }
+
+    public function test_pages_index_renders_selection_checkboxes_and_bulk_delete(): void
+    {
+        session(['admin_authenticated' => true]);
+        $page = Page::create(['title' => 'Selectable', 'slug' => 'selectable', 'template' => 'template1', 'is_active' => true]);
+
+        $response = $this->get(route('pages.index'));
+
+        $response->assertOk();
+        $response->assertSee('id="bulkDeleteForm"', false);
+        $response->assertSee('action="'.route('pages.bulk-destroy').'"', false);
+        $response->assertSee('id="selectAllPages"', false);
+        $response->assertSeeInOrder(['name="page_ids[]"', 'value="'.$page->id.'"', 'form="bulkDeleteForm"'], false);
+        $response->assertSee('Delete selected');
+    }
+
+    public function test_pages_index_without_pages_hides_bulk_actions(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $this->get(route('pages.index'))
+            ->assertOk()
+            ->assertSee('No pages created yet.')
+            ->assertDontSee('id="bulkActionsBar"', false);
+    }
+
+    public function test_admin_can_bulk_delete_selected_pages_and_their_own_files(): void
+    {
+        Storage::fake('public');
+        [$bucketVideo] = $this->createBucketVideos(1);
+        $videoPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        $thumbnailPath = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload());
+        session(['admin_authenticated' => true]);
+
+        $legacyPage = Page::create([
+            'title' => 'Legacy Upload Page',
+            'slug' => 'legacy-upload-page',
+            'template' => 'template8',
+            'video_path' => $videoPath,
+            'videos' => [$videoPath],
+            'thumbnails' => [$thumbnailPath],
+            'is_active' => true,
+        ]);
+        $bucketPage = Page::create(['title' => 'Bucket Page', 'slug' => 'bucket-page', 'template' => 'template7', 'is_active' => true]);
+        $bucketPage->bucketVideos()->attach($bucketVideo->id, ['position' => 0]);
+        $keptPage = Page::create(['title' => 'Kept Page', 'slug' => 'kept-page', 'template' => 'template1', 'is_active' => true]);
+
+        $response = $this->delete(route('pages.bulk-destroy'), ['page_ids' => [$legacyPage->id, $bucketPage->id]]);
+
+        $response->assertRedirect('/pages');
+        $response->assertSessionHas('success', '2 pages deleted successfully!');
+        $this->assertModelMissing($legacyPage);
+        $this->assertModelMissing($bucketPage);
+        $this->assertModelExists($keptPage);
+        Storage::disk('public')->assertMissing([$videoPath, $thumbnailPath]);
+        $this->assertModelExists($bucketVideo);
+        $this->assertDatabaseCount('bucket_video_page', 0);
+        Storage::disk('public')->assertExists([$bucketVideo->video_path, $bucketVideo->thumbnail_path]);
+    }
+
+    public function test_bulk_delete_of_one_page_uses_singular_message(): void
+    {
+        session(['admin_authenticated' => true]);
+        $page = Page::create(['title' => 'Only Page', 'slug' => 'only-page', 'template' => 'template1', 'is_active' => true]);
+
+        $this->delete(route('pages.bulk-destroy'), ['page_ids' => [$page->id]])
+            ->assertSessionHas('success', '1 page deleted successfully!');
+
+        $this->followingRedirects()->get('/pages')->assertSee('No pages created yet.');
+    }
+
+    public function test_bulk_delete_requires_a_selection(): void
+    {
+        session(['admin_authenticated' => true]);
+        $page = Page::create(['title' => 'Untouched', 'slug' => 'untouched', 'template' => 'template1', 'is_active' => true]);
+
+        $response = $this->from('/pages')->delete(route('pages.bulk-destroy'), []);
+
+        $response->assertRedirect('/pages');
+        $response->assertSessionHasErrors(['page_ids' => 'Select at least one page to delete.']);
+        $this->assertModelExists($page);
+    }
+
+    public function test_bulk_delete_with_an_unknown_page_deletes_nothing(): void
+    {
+        session(['admin_authenticated' => true]);
+        $page = Page::create(['title' => 'Safe Page', 'slug' => 'safe-page', 'template' => 'template1', 'is_active' => true]);
+
+        $response = $this->from('/pages')->delete(route('pages.bulk-destroy'), ['page_ids' => [$page->id, 999]]);
+
+        $response->assertSessionHasErrors('page_ids.1');
+        $this->assertModelExists($page);
+    }
+
+    public function test_guest_cannot_bulk_delete_pages(): void
+    {
+        $page = Page::create(['title' => 'Guarded', 'slug' => 'guarded', 'template' => 'template1', 'is_active' => true]);
+
+        $this->delete(route('pages.bulk-destroy'), ['page_ids' => [$page->id]])->assertRedirect('/login');
+        $this->assertModelExists($page);
+    }
 }

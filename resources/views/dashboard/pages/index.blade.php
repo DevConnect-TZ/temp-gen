@@ -17,6 +17,22 @@
     </button>
 </div>
 
+@if ($message = session('success'))
+    <div class="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
+        <p class="text-green-800 text-sm font-medium">{{ $message }}</p>
+    </div>
+@endif
+
+@if ($errors->any())
+    <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
+        <ul class="text-red-700 text-sm space-y-1">
+            @foreach (collect($errors->all())->unique() as $error)
+                <li>{{ $error }}</li>
+            @endforeach
+        </ul>
+    </div>
+@endif
+
 <!-- Search and Filter Section -->
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -51,12 +67,33 @@
     </div>
 </div>
 
+<!-- Bulk delete form: row checkboxes join it through their form attribute -->
+<form id="bulkDeleteForm" method="POST" action="{{ route('pages.bulk-destroy') }}" class="hidden">
+    @csrf
+    @method('DELETE')
+</form>
+
 <!-- Pages Table -->
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+    @if($pages->count() > 0)
+    <div id="bulkActionsBar" class="px-6 py-3 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center gap-3">
+        <p class="text-sm text-gray-700"><span id="selectedPagesCount" class="font-semibold">0</span> selected</p>
+        <button type="button" id="clearPageSelection" class="text-sm font-medium text-gray-600 hover:text-gray-900 hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed" disabled>Clear</button>
+        <button type="submit" form="bulkDeleteForm" id="bulkDeleteButton" class="ml-auto inline-flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition disabled:bg-gray-300 disabled:cursor-not-allowed" disabled>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+            </svg>
+            Delete selected
+        </button>
+    </div>
+    @endif
     <div class="overflow-x-auto">
         <table class="w-full">
             <thead>
                 <tr class="border-b border-gray-200 bg-gray-50">
+                    <th class="pl-6 pr-2 py-4 w-10">
+                        <input type="checkbox" id="selectAllPages" class="w-4 h-4 text-indigo-600 rounded border-gray-300 cursor-pointer" aria-label="Select all pages" @disabled($pages->isEmpty())>
+                    </th>
                     <th class="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Page Title</th>
                     <th class="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Slug</th>
                     <th class="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Template</th>
@@ -68,7 +105,18 @@
             </thead>
             <tbody class="divide-y divide-gray-200">
                 @forelse($pages as $page)
-                <tr class="hover:bg-gray-50 transition">
+                <tr class="page-row hover:bg-gray-50 transition">
+                    <td class="pl-6 pr-2 py-4">
+                        <input
+                            type="checkbox"
+                            name="page_ids[]"
+                            value="{{ $page->id }}"
+                            form="bulkDeleteForm"
+                            data-title="{{ $page->title }}"
+                            class="page-select w-4 h-4 text-indigo-600 rounded border-gray-300 cursor-pointer"
+                            aria-label="Select {{ $page->title }}"
+                        >
+                    </td>
                     <td class="px-6 py-4 text-sm font-medium text-gray-900">{{ $page->title }}</td>
                     <td class="px-6 py-4 text-sm">
                         <a href="/{{ $page->slug }}" target="_blank" class="text-indigo-600 hover:underline cursor-pointer font-medium">
@@ -108,7 +156,7 @@
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="7" class="px-6 py-12 text-center text-gray-600">
+                    <td colspan="8" class="px-6 py-12 text-center text-gray-600">
                         <p class="text-base font-medium">No pages created yet.</p>
                         <p class="text-sm mt-1"><a href="/pages/create" class="text-indigo-600 hover:underline">Create your first page</a></p>
                     </td>
@@ -125,4 +173,70 @@
     </div>
     @endif
 </div>
+
+<script>
+    (() => {
+        const selectAll = document.getElementById('selectAllPages');
+        const bulkForm = document.getElementById('bulkDeleteForm');
+        const deleteButton = document.getElementById('bulkDeleteButton');
+        const clearButton = document.getElementById('clearPageSelection');
+        const countLabel = document.getElementById('selectedPagesCount');
+        const checkboxes = Array.from(document.querySelectorAll('.page-select'));
+
+        if (!bulkForm || !deleteButton || checkboxes.length === 0) {
+            return;
+        }
+
+        const selectedBoxes = () => checkboxes.filter((checkbox) => checkbox.checked);
+
+        function refresh() {
+            const selectedCount = selectedBoxes().length;
+
+            countLabel.textContent = String(selectedCount);
+            deleteButton.disabled = selectedCount === 0;
+            clearButton.disabled = selectedCount === 0;
+            selectAll.checked = selectedCount === checkboxes.length;
+            selectAll.indeterminate = selectedCount > 0 && selectedCount < checkboxes.length;
+
+            checkboxes.forEach((checkbox) => {
+                checkbox.closest('.page-row')?.classList.toggle('bg-indigo-50', checkbox.checked);
+            });
+        }
+
+        selectAll.addEventListener('change', () => {
+            checkboxes.forEach((checkbox) => {
+                checkbox.checked = selectAll.checked;
+            });
+            refresh();
+        });
+
+        clearButton.addEventListener('click', () => {
+            checkboxes.forEach((checkbox) => {
+                checkbox.checked = false;
+            });
+            refresh();
+        });
+
+        checkboxes.forEach((checkbox) => checkbox.addEventListener('change', refresh));
+
+        bulkForm.addEventListener('submit', (event) => {
+            const titles = selectedBoxes().map((checkbox) => checkbox.dataset.title);
+
+            if (titles.length === 0) {
+                event.preventDefault();
+                return;
+            }
+
+            const preview = titles.slice(0, 5).map((title) => '- ' + title).join('\n');
+            const more = titles.length > 5 ? '\n...and ' + (titles.length - 5) + ' more' : '';
+            const noun = titles.length === 1 ? 'page' : 'pages';
+
+            if (!confirm('Delete ' + titles.length + ' ' + noun + '? This cannot be undone.\n\n' + preview + more)) {
+                event.preventDefault();
+            }
+        });
+
+        refresh();
+    })();
+</script>
 @endsection
