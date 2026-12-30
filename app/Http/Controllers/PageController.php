@@ -135,23 +135,27 @@ class PageController extends Controller
      */
     public function destroy(Page $page)
     {
-        // Delete uploaded videos if exists
-        foreach (collect($page->videos ?? [])->push($page->video_path)->filter()->unique() as $videoPath) {
-            if (Storage::disk('public')->exists($videoPath)) {
-                Storage::disk('public')->delete($videoPath);
-            }
-        }
-
-        foreach (collect($page->thumbnails ?? [])->filter()->unique() as $thumbnailPath) {
-            if (Storage::disk('public')->exists($thumbnailPath)) {
-                Storage::disk('public')->delete($thumbnailPath);
-            }
-        }
-
-        $page->bucketVideos()->detach();
-        $page->delete();
+        $this->deletePageAndFiles($page);
 
         return redirect('/pages')->with('success', 'Page deleted successfully!');
+    }
+
+    /**
+     * Delete several selected pages at once.
+     */
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'page_ids' => ['required', 'array', 'min:1'],
+            'page_ids.*' => ['integer', 'distinct', 'exists:pages,id'],
+        ], [
+            'page_ids.required' => 'Select at least one page to delete.',
+        ]);
+
+        $pages = Page::query()->whereKey($validated['page_ids'])->get();
+        $pages->each(fn (Page $page) => $this->deletePageAndFiles($page));
+
+        return redirect('/pages')->with('success', trans_choice(':count page deleted successfully!|:count pages deleted successfully!', $pages->count()));
     }
 
     /**
@@ -5852,6 +5856,25 @@ HTML;
                 'Content-Type' => Storage::disk('public')->mimeType($thumbnailPath) ?? 'image/jpeg',
                 'Cache-Control' => 'public, max-age=3600',
             ]);
+    }
+
+    /**
+     * Delete a page with its own uploaded videos and thumbnails.
+     * Shared bucket videos are only unlinked, never deleted.
+     */
+    private function deletePageAndFiles(Page $page): void
+    {
+        $ownFiles = collect($page->videos ?? [])
+            ->push($page->video_path)
+            ->merge($page->thumbnails ?? [])
+            ->filter(fn ($path): bool => is_string($path) && $path !== '')
+            ->unique()
+            ->all();
+
+        Storage::disk('public')->delete($ownFiles);
+
+        $page->bucketVideos()->detach();
+        $page->delete();
     }
 
     /**

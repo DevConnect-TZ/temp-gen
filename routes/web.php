@@ -146,6 +146,7 @@ Route::middleware(['auth.custom'])->group(function () {
         Route::get('/', 'index')->name('pages.index');
         Route::get('/create', 'create')->name('pages.create');
         Route::post('/', 'store')->name('pages.store');
+        Route::delete('/', 'bulkDestroy')->name('pages.bulk-destroy');
         Route::post('/upload-video', 'uploadVideo')->name('pages.upload-video');
         Route::post('/upload-thumbnail', 'uploadThumbnail')->name('pages.upload-thumbnail');
         Route::get('/{page}/edit', 'edit')->name('pages.edit');
