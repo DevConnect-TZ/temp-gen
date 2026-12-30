@@ -1,0 +1,225 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\BucketVideo;
+use App\Models\Page;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class BucketVideoControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Storage::fake('public');
+    }
+
+    private function fakeMp4Upload(string $name = 'video.mp4'): UploadedFile
+    {
+        $content = pack('N', 24).'ftypisom'.pack('N', 0).'isom'.str_repeat('A', 1024 * 32);
+
+        return UploadedFile::fake()->createWithContent($name, $content);
+    }
+
+    private function fakePngUpload(string $name = 'thumb.png'): UploadedFile
+    {
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lYQ5SAAAAABJRU5ErkJggg==');
+
+        return UploadedFile::fake()->createWithContent($name, $png);
+    }
+
+    private function storedBucketVideo(string $name = 'Stored Clip'): BucketVideo
+    {
+        $videoPath = Storage::disk('public')->putFile('bucket-videos', $this->fakeMp4Upload());
+        $thumbnailPath = Storage::disk('public')->putFile('bucket-thumbnails', $this->fakePngUpload());
+
+        return BucketVideo::factory()->create([
+            'name' => $name,
+            'video_path' => $videoPath,
+            'thumbnail_path' => $thumbnailPath,
+        ]);
+    }
+
+    private function galleryPageUsing(BucketVideo $bucketVideo, string $title = 'Gallery Page'): Page
+    {
+        $page = Page::create([
+            'title' => $title,
+            'slug' => str($title)->slug()->value(),
+            'template' => 'template7',
+            'price' => 1000,
+            'is_active' => true,
+        ]);
+        $page->bucketVideos()->attach($bucketVideo->id, ['position' => 0]);
+
+        return $page;
+    }
+
+    public function test_guest_is_redirected_to_login(): void
+    {
+        $this->get(route('video-bucket.index'))->assertRedirect('/login');
+        $this->post(route('video-bucket.store'))->assertRedirect('/login');
+    }
+
+    public function test_index_lists_bucket_videos_with_usage_count(): void
+    {
+        session(['admin_authenticated' => true]);
+        $bucketVideo = $this->storedBucketVideo('Mwanza Clip');
+        $this->galleryPageUsing($bucketVideo, 'First Gallery');
+        $this->galleryPageUsing($bucketVideo, 'Second Gallery');
+
+        $response = $this->get(route('video-bucket.index'));
+
+        $response->assertOk();
+        $response->assertSee('Mwanza Clip');
+        $response->assertSee('Used by 2 pages');
+        $response->assertSee(route('video-bucket.edit', $bucketVideo), false);
+    }
+
+    public function test_index_shows_empty_state(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $this->get(route('video-bucket.index'))
+            ->assertOk()
+            ->assertSee('The bucket is empty.');
+    }
+
+    public function test_admin_can_upload_video_with_thumbnail_and_name(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post(route('video-bucket.store'), [
+            'name' => 'New Clip',
+            'video' => $this->fakeMp4Upload(),
+            'thumbnail' => $this->fakePngUpload(),
+        ]);
+
+        $response->assertRedirect(route('video-bucket.index'));
+        $response->assertSessionHas('success');
+
+        $bucketVideo = BucketVideo::sole();
+        $this->assertSame('New Clip', $bucketVideo->name);
+        $this->assertStringStartsWith('bucket-videos/', $bucketVideo->video_path);
+        $this->assertStringStartsWith('bucket-thumbnails/', $bucketVideo->thumbnail_path);
+        Storage::disk('public')->assertExists([$bucketVideo->video_path, $bucketVideo->thumbnail_path]);
+    }
+
+    public function test_upload_requires_name_video_and_thumbnail(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post(route('video-bucket.store'), []);
+
+        $response->assertSessionHasErrors(['name', 'video', 'thumbnail']);
+        $this->assertSame(0, BucketVideo::count());
+    }
+
+    public function test_upload_rejects_wrong_file_types(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $response = $this->post(route('video-bucket.store'), [
+            'name' => 'Bad Files',
+            'video' => UploadedFile::fake()->create('notes.txt', 10, 'text/plain'),
+            'thumbnail' => UploadedFile::fake()->create('clip.pdf', 10, 'application/pdf'),
+        ]);
+
+        $response->assertSessionHasErrors(['video', 'thumbnail']);
+        $this->assertSame(0, BucketVideo::count());
+        $this->assertSame([], Storage::disk('public')->allFiles());
+    }
+
+    public function test_edit_page_lists_pages_using_the_video(): void
+    {
+        session(['admin_authenticated' => true]);
+        $bucketVideo = $this->storedBucketVideo();
+        $page = $this->galleryPageUsing($bucketVideo, 'Linked Gallery');
+
+        $this->get(route('video-bucket.edit', $bucketVideo))
+            ->assertOk()
+            ->assertSee('Used by 1 page')
+            ->assertSee('Linked Gallery')
+            ->assertSee(route('pages.edit', $page), false);
+    }
+
+    public function test_admin_can_rename_without_touching_files(): void
+    {
+        session(['admin_authenticated' => true]);
+        $bucketVideo = $this->storedBucketVideo('Old Name');
+        $originalPaths = [$bucketVideo->video_path, $bucketVideo->thumbnail_path];
+
+        $this->put(route('video-bucket.update', $bucketVideo), ['name' => 'New Name'])
+            ->assertRedirect(route('video-bucket.index'));
+
+        $bucketVideo->refresh();
+        $this->assertSame('New Name', $bucketVideo->name);
+        $this->assertSame($originalPaths, [$bucketVideo->video_path, $bucketVideo->thumbnail_path]);
+        Storage::disk('public')->assertExists($originalPaths);
+    }
+
+    public function test_replacing_files_deletes_the_old_ones(): void
+    {
+        session(['admin_authenticated' => true]);
+        $bucketVideo = $this->storedBucketVideo();
+        $oldPaths = [$bucketVideo->video_path, $bucketVideo->thumbnail_path];
+
+        $this->put(route('video-bucket.update', $bucketVideo), [
+            'name' => 'Replaced',
+            'video' => $this->fakeMp4Upload('new.mp4'),
+            'thumbnail' => $this->fakePngUpload('new.png'),
+        ])->assertRedirect(route('video-bucket.index'));
+
+        $bucketVideo->refresh();
+        Storage::disk('public')->assertMissing($oldPaths);
+        Storage::disk('public')->assertExists([$bucketVideo->video_path, $bucketVideo->thumbnail_path]);
+        $this->assertNotContains($bucketVideo->video_path, $oldPaths);
+    }
+
+    public function test_renamed_bucket_video_title_shows_on_every_page_using_it(): void
+    {
+        session(['admin_authenticated' => true]);
+        $bucketVideo = $this->storedBucketVideo('Before');
+        $page = $this->galleryPageUsing($bucketVideo);
+
+        $this->put(route('video-bucket.update', $bucketVideo), ['name' => 'After Rename']);
+
+        $this->get('/'.$page->slug)
+            ->assertOk()
+            ->assertSee('data-title="After Rename"', false);
+    }
+
+    public function test_unused_bucket_video_can_be_deleted_with_its_files(): void
+    {
+        session(['admin_authenticated' => true]);
+        $bucketVideo = $this->storedBucketVideo();
+        $paths = [$bucketVideo->video_path, $bucketVideo->thumbnail_path];
+
+        $this->delete(route('video-bucket.destroy', $bucketVideo))
+            ->assertRedirect(route('video-bucket.index'))
+            ->assertSessionHas('success');
+
+        $this->assertModelMissing($bucketVideo);
+        Storage::disk('public')->assertMissing($paths);
+    }
+
+    public function test_bucket_video_in_use_cannot_be_deleted(): void
+    {
+        session(['admin_authenticated' => true]);
+        $bucketVideo = $this->storedBucketVideo();
+        $this->galleryPageUsing($bucketVideo, 'Busy Gallery');
+
+        $response = $this->delete(route('video-bucket.destroy', $bucketVideo));
+
+        $response->assertRedirect(route('video-bucket.index'));
+        $response->assertSessionHasErrors('bucket_video');
+        $this->assertStringContainsString('Busy Gallery', session('errors')->first('bucket_video'));
+        $this->assertModelExists($bucketVideo);
+        Storage::disk('public')->assertExists([$bucketVideo->video_path, $bucketVideo->thumbnail_path]);
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\BucketVideo;
 use App\Models\Page;
 use App\Models\PaymentGateway;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,6 +33,27 @@ class PageControllerTest extends TestCase
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lYQ5SAAAAABJRU5ErkJggg==');
 
         return UploadedFile::fake()->createWithContent($name, $png);
+    }
+
+    /**
+     * Store real (fake-disk) files for bucket videos named "Clip 1", "Clip 2", ...
+     *
+     * @return array<int, BucketVideo>
+     */
+    private function createBucketVideos(int $count): array
+    {
+        return collect(range(1, $count))->map(function (int $number): BucketVideo {
+            $videoPath = "bucket-videos/clip-{$number}.mp4";
+            $thumbnailPath = "bucket-thumbnails/clip-{$number}.png";
+            Storage::disk('public')->put($videoPath, $this->fakeMp4Content());
+            Storage::disk('public')->put($thumbnailPath, $this->fakePngUpload()->getContent());
+
+            return BucketVideo::factory()->create([
+                'name' => "Clip {$number}",
+                'video_path' => $videoPath,
+                'thumbnail_path' => $thumbnailPath,
+            ]);
+        })->all();
     }
 
     public function test_admin_can_create_page_with_template4(): void
@@ -760,6 +782,8 @@ class PageControllerTest extends TestCase
 
     public function test_create_page_renders_bongoconnection_card(): void
     {
+        Storage::fake('public');
+        $this->createBucketVideos(1);
         session(['admin_authenticated' => true]);
 
         $response = $this->get('/pages/create');
@@ -767,17 +791,17 @@ class PageControllerTest extends TestCase
         $response->assertOk();
         $response->assertSee('BongoConnection');
         $response->assertSee('value="template7"', false);
-        $response->assertSee('bongoVideoCount', false);
-        $response->assertSee('bongoSlotsSection', false);
-        $response->assertSee('bongoSlotsList', false);
-        $response->assertSee('data-bongo-progress-bar', false);
-        $response->assertSee('xhr.upload', false);
+        $response->assertSee('data-bucket-picker', false);
+        $response->assertSee("input.name = 'bucket_video_ids[]'", false);
+        $response->assertSee('data-name="Clip 1"', false);
+        $response->assertDontSee('bongoVideoCount', false);
+        $response->assertDontSee('data-bongo-progress-bar', false);
     }
 
-    public function test_admin_can_create_bongoconnection_page_with_video(): void
+    public function test_admin_can_create_bongoconnection_page_with_bucket_video(): void
     {
         Storage::fake('public');
-        $thumbnailPath = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload());
+        [$bucketVideo] = $this->createBucketVideos(1);
         session(['admin_authenticated' => true]);
 
         $response = $this->post('/pages', [
@@ -786,51 +810,36 @@ class PageControllerTest extends TestCase
             'price' => 1000,
             'payment_gateway' => 'sonicpesa',
             'is_active' => true,
-            'video' => $this->fakeMp4Upload(),
-            'thumbnails' => json_encode([$thumbnailPath]),
-        ], [
-            'Accept' => 'application/json',
-            'X-Requested-With' => 'XMLHttpRequest',
-        ]);
+            'bucket_video_ids' => [$bucketVideo->id],
+        ], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
 
         $response->assertOk();
         $response->assertJsonPath('status', 'success');
         $response->assertJsonPath('data.slug', 'bongoconnection-page');
 
-        $this->assertDatabaseHas('pages', [
-            'slug' => 'bongoconnection-page',
-            'template' => 'template7',
-        ]);
-
         $page = Page::where('slug', 'bongoconnection-page')->firstOrFail();
-        $this->assertNotNull($page->video_path);
-        $this->assertSame([$thumbnailPath], $page->thumbnails);
-        Storage::disk('public')->assertExists($page->video_path);
+        $this->assertSame([$bucketVideo->id], $page->bucketVideos->pluck('id')->all());
+        $this->assertNull($page->video_path);
+        $this->assertNull($page->videos);
+        $this->assertNull($page->thumbnails);
     }
 
-    public function test_bongoconnection_page_requires_thumbnail_for_every_video(): void
+    public function test_bongoconnection_page_rejects_unknown_bucket_video(): void
     {
         Storage::fake('public');
-        $firstVideo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $secondVideo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $thumbnailPath = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload());
         session(['admin_authenticated' => true]);
 
         $response = $this->post('/pages', [
-            'title' => 'BongoConnection Missing Thumbnail',
+            'title' => 'BongoConnection Unknown Video',
             'template' => 'template7',
             'price' => 1000,
             'is_active' => true,
-            'video_paths' => json_encode([$firstVideo, $secondVideo]),
-            'thumbnails' => json_encode([$thumbnailPath]),
-        ], [
-            'Accept' => 'application/json',
-            'X-Requested-With' => 'XMLHttpRequest',
-        ]);
+            'bucket_video_ids' => [999],
+        ], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
 
         $response->assertUnprocessable();
-        $response->assertJsonPath('status', 'error');
-        $this->assertDatabaseMissing('pages', ['title' => 'BongoConnection Missing Thumbnail']);
+        $response->assertJsonValidationErrors('bucket_video_ids.0');
+        $this->assertDatabaseMissing('pages', ['title' => 'BongoConnection Unknown Video']);
     }
 
     public function test_bongoconnection_page_requires_video(): void
@@ -843,23 +852,17 @@ class PageControllerTest extends TestCase
             'template' => 'template7',
             'price' => 1000,
             'is_active' => true,
-        ], [
-            'Accept' => 'application/json',
-            'X-Requested-With' => 'XMLHttpRequest',
-        ]);
+        ], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
 
         $response->assertUnprocessable();
-        $response->assertJsonValidationErrors('video_path');
+        $response->assertJsonValidationErrors('bucket_video_ids');
         $this->assertDatabaseMissing('pages', ['title' => 'BongoConnection No Video']);
     }
 
-    public function test_admin_can_create_bongoconnection_page_with_multiple_videos(): void
+    public function test_admin_can_create_bongoconnection_page_with_multiple_videos_in_chosen_order(): void
     {
         Storage::fake('public');
-        $firstPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $secondPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $firstThumbnail = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('first.png'));
-        $secondThumbnail = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('second.png'));
+        [$first, $second, $third] = $this->createBucketVideos(3);
         session(['admin_authenticated' => true]);
 
         $response = $this->post('/pages', [
@@ -867,20 +870,17 @@ class PageControllerTest extends TestCase
             'template' => 'template7',
             'price' => 1500,
             'is_active' => true,
-            'video_paths' => json_encode([$firstPath, $secondPath]),
-            'thumbnails' => json_encode([$firstThumbnail, $secondThumbnail]),
-        ], [
-            'Accept' => 'application/json',
-            'X-Requested-With' => 'XMLHttpRequest',
-        ]);
+            'bucket_video_ids' => [$third->id, $first->id, $second->id],
+        ], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
 
         $response->assertOk();
         $response->assertJsonPath('status', 'success');
 
         $page = Page::where('slug', 'multi-video-bongoconnection')->firstOrFail();
 
-        $this->assertSame([$firstPath, $secondPath], $page->videos);
-        $this->assertSame([$firstThumbnail, $secondThumbnail], $page->thumbnails);
+        $this->assertSame([$third->id, $first->id, $second->id], $page->bucketVideos->pluck('id')->all());
+        $this->assertSame([$third->video_path, $first->video_path, $second->video_path], $page->galleryVideoPaths());
+        $this->assertSame([$third->thumbnail_path, $first->thumbnail_path, $second->thumbnail_path], $page->galleryThumbnailPaths());
     }
 
     public function test_public_bongoconnection_page_renders_gallery_and_payment_sheet(): void
@@ -921,8 +921,10 @@ class PageControllerTest extends TestCase
         $response->assertSee('Tafuta videos hapa');
     }
 
-    public function test_edit_page_shows_bongoconnection_details_and_video_upload(): void
+    public function test_edit_page_shows_bucket_picker_with_current_selection(): void
     {
+        Storage::fake('public');
+        [$first, $second] = $this->createBucketVideos(2);
         session(['admin_authenticated' => true]);
 
         $page = Page::create([
@@ -930,21 +932,21 @@ class PageControllerTest extends TestCase
             'slug' => 'edit-bongoconnection',
             'template' => 'template7',
             'price' => 1000,
-            'video_path' => 'videos/gallery-a.mp4',
-            'videos' => ['videos/gallery-a.mp4'],
             'is_active' => true,
         ]);
+        $page->bucketVideos()->attach([$second->id => ['position' => 0], $first->id => ['position' => 1]]);
 
         $response = $this->get('/pages/'.$page->slug.'/edit');
 
         $response->assertOk();
         $response->assertSee('BongoConnection');
-        $response->assertSee('videoPathsContainer', false);
-        $response->assertSee('bongoVideoCount', false);
-        $response->assertSee('bongoSlotsSection', false);
-        $response->assertSee('bongoSlotsList', false);
-        $response->assertSee('data-bongo-progress-bar', false);
-        $response->assertSee('xhr.upload', false);
+        $response->assertSee('data-bucket-picker', false);
+        $response->assertSee("data-selected='[".$second->id.','.$first->id."]'", false);
+        $response->assertSee('data-name="Clip 1"', false);
+        $response->assertSee('data-name="Clip 2"', false);
+        $response->assertSee('data-legacy="false"', false);
+        $response->assertDontSee('bongoVideoCount', false);
+        $response->assertDontSee('✓ Video currently uploaded', false);
     }
 
     public function test_upload_thumbnail_endpoint_returns_stored_path(): void
@@ -969,33 +971,32 @@ class PageControllerTest extends TestCase
         Storage::disk('public')->assertExists($thumbnailPath);
     }
 
-    public function test_admin_can_create_bongoconnection_page_with_thumbnails(): void
+    public function test_public_bongoconnection_page_serves_bucket_videos_and_thumbnails(): void
     {
         Storage::fake('public');
-        $videoOne = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $videoTwo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $thumbOne = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('one.png'));
-        $thumbTwo = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('two.png'));
-        session(['admin_authenticated' => true]);
+        [$first, $second] = $this->createBucketVideos(2);
 
-        $response = $this->post('/pages', [
-            'title' => 'BongoConnection Thumbnails',
+        $page = Page::create([
+            'title' => 'Bucket Gallery',
+            'slug' => 'bucket-gallery',
             'template' => 'template7',
             'price' => 1000,
             'is_active' => true,
-            'video_paths' => json_encode([$videoOne, $videoTwo]),
-            'thumbnails' => json_encode([$thumbOne, $thumbTwo]),
-        ], [
-            'Accept' => 'application/json',
-            'X-Requested-With' => 'XMLHttpRequest',
         ]);
+        $page->bucketVideos()->attach([$second->id => ['position' => 0], $first->id => ['position' => 1]]);
+
+        $response = $this->get('/'.$page->slug);
 
         $response->assertOk();
-        $response->assertJsonPath('status', 'success');
+        $response->assertSee('<img class="thumb-img" src="/api/page-thumbnails/'.$page->slug.'/0"', false);
+        $response->assertSee('<img class="thumb-img" src="/api/page-thumbnails/'.$page->slug.'/1"', false);
+        $response->assertSee('/api/page-videos/'.$page->slug.'/stream?index=1', false);
+        $response->assertSee('data-title="Clip 2"', false);
+        $response->assertSee('data-title="Clip 1"', false);
 
-        $page = Page::where('slug', 'bongoconnection-thumbnails')->firstOrFail();
-
-        $this->assertSame([$thumbOne, $thumbTwo], $page->thumbnails);
+        $this->get('/api/page-thumbnails/'.$page->slug.'/0')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png');
     }
 
     public function test_bongoconnection_page_rejects_missing_thumbnail_path(): void
@@ -1125,73 +1126,62 @@ class PageControllerTest extends TestCase
         $response->assertSee('videoList', false);
     }
 
-    public function test_create_page_renders_template8_slot_upload_fields(): void
+    public function test_create_page_renders_template8_bucket_picker(): void
     {
+        Storage::fake('public');
         session(['admin_authenticated' => true]);
 
         $response = $this->get('/pages/create');
 
         $response->assertOk();
         $response->assertSee('value="template8"', false);
-        $response->assertSee('bongoVideoCount', false);
-        $response->assertSee('bongoSlotsSection', false);
-        $response->assertSee('data-bongo-progress-bar', false);
-        $response->assertSee('xhr.upload', false);
+        $response->assertSee('data-bucket-picker', false);
+        $response->assertSee('The video bucket is empty.');
+        $response->assertSee(route('video-bucket.index'), false);
     }
 
-    public function test_admin_can_create_template8_page_with_videos_and_thumbnails(): void
+    public function test_pages_share_bucket_videos_without_storing_new_files(): void
     {
         Storage::fake('public');
-        $videoOne = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $videoTwo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $thumbOne = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('one.png'));
-        $thumbTwo = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('two.png'));
+        [$bucketVideo] = $this->createBucketVideos(1);
+        $filesBefore = Storage::disk('public')->allFiles();
+        session(['admin_authenticated' => true]);
+
+        foreach (['Video Zetu', 'Kiganja Gallery'] as $index => $title) {
+            $this->post('/pages', [
+                'title' => $title,
+                'template' => $index === 0 ? 'template8' : 'template9',
+                'price' => 1000,
+                'is_active' => true,
+                'bucket_video_ids' => [$bucketVideo->id],
+            ], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+        }
+
+        $this->assertSame($filesBefore, Storage::disk('public')->allFiles());
+        $this->assertSame(2, $bucketVideo->pages()->count());
+
+        foreach (Page::all() as $page) {
+            $this->assertSame([$bucketVideo->video_path], $page->galleryVideoPaths());
+        }
+    }
+
+    public function test_template8_page_rejects_duplicate_bucket_videos(): void
+    {
+        Storage::fake('public');
+        [$bucketVideo] = $this->createBucketVideos(1);
         session(['admin_authenticated' => true]);
 
         $response = $this->post('/pages', [
-            'title' => 'Video Zetu',
+            'title' => 'Template Eight Duplicate Video',
             'template' => 'template8',
             'price' => 1000,
             'is_active' => true,
-            'video_paths' => json_encode([$videoOne, $videoTwo]),
-            'thumbnails' => json_encode([$thumbOne, $thumbTwo]),
-        ], [
-            'Accept' => 'application/json',
-            'X-Requested-With' => 'XMLHttpRequest',
-        ]);
-
-        $response->assertOk();
-        $response->assertJsonPath('status', 'success');
-
-        $page = Page::where('slug', 'video-zetu')->firstOrFail();
-        $this->assertSame('template8', $page->template);
-        $this->assertSame([$videoOne, $videoTwo], $page->videos);
-        $this->assertSame([$thumbOne, $thumbTwo], $page->thumbnails);
-    }
-
-    public function test_template8_page_requires_thumbnail_for_every_video(): void
-    {
-        Storage::fake('public');
-        $firstVideo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $secondVideo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $thumbnailPath = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload());
-        session(['admin_authenticated' => true]);
-
-        $response = $this->post('/pages', [
-            'title' => 'Template Eight Missing Thumbnail',
-            'template' => 'template8',
-            'price' => 1000,
-            'is_active' => true,
-            'video_paths' => json_encode([$firstVideo, $secondVideo]),
-            'thumbnails' => json_encode([$thumbnailPath]),
-        ], [
-            'Accept' => 'application/json',
-            'X-Requested-With' => 'XMLHttpRequest',
-        ]);
+            'bucket_video_ids' => [$bucketVideo->id, $bucketVideo->id],
+        ], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
 
         $response->assertUnprocessable();
-        $response->assertJsonPath('status', 'error');
-        $this->assertDatabaseMissing('pages', ['title' => 'Template Eight Missing Thumbnail']);
+        $response->assertJsonValidationErrors('bucket_video_ids.0');
+        $this->assertDatabaseMissing('pages', ['title' => 'Template Eight Duplicate Video']);
     }
 
     public function test_public_template8_page_renders_gallery_and_payment_modal(): void
@@ -1249,8 +1239,9 @@ class PageControllerTest extends TestCase
         $response->assertSee('data-pin-retry', false);
     }
 
-    public function test_edit_page_shows_template8_slot_upload_fields(): void
+    public function test_edit_page_flags_legacy_uploads_on_template8_page(): void
     {
+        Storage::fake('public');
         session(['admin_authenticated' => true]);
 
         $page = Page::create([
@@ -1268,14 +1259,16 @@ class PageControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Template with uploaded video');
-        $response->assertSee('bongoVideoCount', false);
-        $response->assertSee('bongoSlotsSection', false);
-        $response->assertSee('data-bongo-progress-bar', false);
-        $response->assertSee('xhr.upload', false);
+        $response->assertSee('data-bucket-picker', false);
+        $response->assertSee('data-legacy="true"', false);
+        $response->assertSee('This page still shows its own uploaded videos.');
+        $response->assertSee("data-selected='[]'", false);
     }
 
-    public function test_create_page_renders_template9_slot_upload_fields(): void
+    public function test_create_page_renders_template9_bucket_picker(): void
     {
+        Storage::fake('public');
+        $this->createBucketVideos(2);
         session(['admin_authenticated' => true]);
 
         $response = $this->get('/pages/create');
@@ -1283,51 +1276,36 @@ class PageControllerTest extends TestCase
         $response->assertOk();
         $response->assertSee('value="template9"', false);
         $response->assertSee('Kutombana XXX', false);
-        $response->assertSee('bongoVideoCount', false);
         $response->assertSee('bongoSlotsSection', false);
-        $response->assertSee('createBongoFilePicker', false);
-        $response->assertSee("picker.style.position = 'relative'", false);
+        $response->assertSee('data-bucket-search', false);
         $response->assertSee('submitBongoForm', false);
-        $response->assertSee('videoTitlesContainer', false);
-        $response->assertSee('Video title (optional)', false);
         $response->assertSee('showFieldErrors', false);
-        $response->assertSee('bongoShowMissing', false);
-        $response->assertSee('count !== bongoSlots.length', false);
-        $response->assertSee('Choose video file', false);
-        $response->assertSee('Choose thumbnail image', false);
-        $response->assertSee('data-bongo-progress-bar', false);
-        $response->assertSee('xhr.upload', false);
+        $response->assertSee('Please pick at least one video from the video bucket.', false);
+        $response->assertDontSee('createBongoFilePicker', false);
+        $response->assertDontSee('Video title (optional)', false);
     }
 
-    public function test_admin_can_create_template9_page_with_videos_and_thumbnails(): void
+    public function test_template9_bucket_videos_stream_by_index(): void
     {
         Storage::fake('public');
-        $videoOne = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $videoTwo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $thumbOne = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('one.png'));
-        $thumbTwo = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('two.png'));
+        [$first, $second] = $this->createBucketVideos(2);
         session(['admin_authenticated' => true]);
 
-        $response = $this->post('/pages', [
+        $this->post('/pages', [
             'title' => 'Kiganja Gallery',
             'template' => 'template9',
             'price' => 1500,
             'is_active' => true,
-            'video_paths' => json_encode([$videoOne, $videoTwo]),
-            'thumbnails' => json_encode([$thumbOne, $thumbTwo]),
-        ], [
-            'Accept' => 'application/json',
-            'X-Requested-With' => 'XMLHttpRequest',
-        ]);
-
-        $response->assertOk();
-        $response->assertJsonPath('status', 'success');
+            'bucket_video_ids' => [$first->id, $second->id],
+        ], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'])->assertOk();
 
         $page = Page::where('slug', 'kiganja-gallery')->firstOrFail();
         $this->assertSame('template9', $page->template);
-        $this->assertSame([$videoOne, $videoTwo], $page->videos);
-        $this->assertSame([$thumbOne, $thumbTwo], $page->thumbnails);
-        $response->assertSessionHas('success');
+
+        $this->get('/api/page-videos/'.$page->slug.'/stream')->assertOk()->assertHeader('Content-Type', 'video/mp4');
+        $this->get('/api/page-videos/'.$page->slug.'/stream?index=1')->assertOk();
+        $this->get('/api/page-videos/'.$page->slug.'/stream?index=2')->assertOk();
+        $this->get('/api/page-thumbnails/'.$page->slug.'/2')->assertNotFound();
     }
 
     public function test_template9_background_submit_returns_field_errors_without_redirect(): void
@@ -1428,8 +1406,7 @@ class PageControllerTest extends TestCase
     public function test_admin_can_save_preview_delay_for_template8_page(): void
     {
         Storage::fake('public');
-        $videoPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $thumbnailPath = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload());
+        [$bucketVideo] = $this->createBucketVideos(1);
         session(['admin_authenticated' => true]);
 
         $response = $this->post('/pages', [
@@ -1437,43 +1414,36 @@ class PageControllerTest extends TestCase
             'template' => 'template8',
             'price' => 1000,
             'payment_delay' => 10,
-            'video_paths' => json_encode([$videoPath]),
-            'thumbnails' => json_encode([$thumbnailPath]),
-        ], [
-            'Accept' => 'application/json',
-            'X-Requested-With' => 'XMLHttpRequest',
-        ]);
+            'bucket_video_ids' => [$bucketVideo->id],
+        ], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
 
         $response->assertOk();
         $this->assertSame(10, Page::where('slug', 'zetu-delay')->firstOrFail()->payment_delay);
     }
 
-    public function test_admin_can_save_video_titles_for_gallery_template(): void
+    public function test_gallery_template_titles_come_from_escaped_bucket_names(): void
     {
         Storage::fake('public');
-        $videoOne = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $videoTwo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $thumbOne = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('one.png'));
-        $thumbTwo = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload('two.png'));
-        session(['admin_authenticated' => true]);
+        [$bucketVideo] = $this->createBucketVideos(1);
+        $bucketVideo->update(['name' => 'Demu wa <b>Mwanza</b>']);
 
-        $response = $this->post('/pages', [
+        $page = Page::create([
             'title' => 'Named Gallery',
+            'slug' => 'named-gallery',
             'template' => 'template8',
             'price' => 1000,
-            'video_paths' => json_encode([$videoOne, $videoTwo]),
-            'thumbnails' => json_encode([$thumbOne, $thumbTwo]),
-            'video_titles' => json_encode(['  Demu wa   Mwanza  ', '']),
-        ], [
-            'Accept' => 'application/json',
-            'X-Requested-With' => 'XMLHttpRequest',
+            'is_active' => true,
         ]);
+        $page->bucketVideos()->attach($bucketVideo->id, ['position' => 0]);
+
+        $response = $this->get('/'.$page->slug);
 
         $response->assertOk();
-        $this->assertSame(['Demu wa Mwanza', null], Page::where('slug', 'named-gallery')->firstOrFail()->video_titles);
+        $response->assertSee('Demu wa &lt;b&gt;Mwanza&lt;/b&gt;', false);
+        $response->assertDontSee('Demu wa <b>Mwanza</b>', false);
     }
 
-    public function test_admin_can_update_video_titles_and_keeps_them_when_not_sent(): void
+    public function test_updating_legacy_gallery_page_without_picking_keeps_its_uploads(): void
     {
         Storage::fake('public');
         $videoPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
@@ -1481,8 +1451,8 @@ class PageControllerTest extends TestCase
         session(['admin_authenticated' => true]);
 
         $page = Page::create([
-            'title' => 'Titles Edit',
-            'slug' => 'titles-edit',
+            'title' => 'Legacy Gallery',
+            'slug' => 'legacy-gallery',
             'template' => 'template9',
             'price' => 1000,
             'video_path' => $videoPath,
@@ -1492,18 +1462,15 @@ class PageControllerTest extends TestCase
             'is_active' => true,
         ]);
 
-        $headers = ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'];
-        $payload = [
-            'title' => 'Titles Edit',
-            'video_paths' => json_encode([$videoPath]),
-            'thumbnails' => json_encode([$thumbnailPath]),
-        ];
+        $this->put(route('pages.update', $page), ['title' => 'Legacy Gallery Renamed', 'price' => 2000], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk();
 
-        $this->put(route('pages.update', $page), $payload + ['video_titles' => json_encode(['New name'])], $headers)->assertOk();
-        $this->assertSame(['New name'], $page->fresh()->video_titles);
-
-        $this->put(route('pages.update', $page), $payload, $headers)->assertOk();
-        $this->assertSame(['New name'], $page->fresh()->video_titles);
+        $page->refresh();
+        $this->assertSame('Legacy Gallery Renamed', $page->title);
+        $this->assertSame([$videoPath], $page->videos);
+        $this->assertSame([$thumbnailPath], $page->thumbnails);
+        $this->assertSame(['Old name'], $page->video_titles);
+        Storage::disk('public')->assertExists([$videoPath, $thumbnailPath]);
     }
 
     /**
@@ -1546,29 +1513,39 @@ class PageControllerTest extends TestCase
         $response->assertDontSee('data-title="Video 1"', false);
     }
 
-    public function test_template9_page_requires_thumbnail_for_every_video(): void
+    public function test_picking_bucket_videos_replaces_and_deletes_legacy_uploads(): void
     {
         Storage::fake('public');
-        $firstVideo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
-        $secondVideo = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
+        [$bucketVideo] = $this->createBucketVideos(1);
+        $videoPath = Storage::disk('public')->putFile('videos', $this->fakeMp4Upload());
         $thumbnailPath = Storage::disk('public')->putFile('thumbnails', $this->fakePngUpload());
         session(['admin_authenticated' => true]);
 
-        $response = $this->post('/pages', [
-            'title' => 'Template Nine Missing Thumbnail',
+        $page = Page::create([
+            'title' => 'Switching Gallery',
+            'slug' => 'switching-gallery',
             'template' => 'template9',
             'price' => 1000,
+            'video_path' => $videoPath,
+            'videos' => [$videoPath],
+            'thumbnails' => [$thumbnailPath],
+            'video_titles' => ['Old name'],
             'is_active' => true,
-            'video_paths' => json_encode([$firstVideo, $secondVideo]),
-            'thumbnails' => json_encode([$thumbnailPath]),
-        ], [
-            'Accept' => 'application/json',
-            'X-Requested-With' => 'XMLHttpRequest',
         ]);
 
-        $response->assertUnprocessable();
-        $response->assertJsonPath('status', 'error');
-        $this->assertDatabaseMissing('pages', ['title' => 'Template Nine Missing Thumbnail']);
+        $this->put(route('pages.update', $page), [
+            'title' => 'Switching Gallery',
+            'bucket_video_ids' => [$bucketVideo->id],
+        ], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+
+        $page->refresh();
+        $this->assertSame([$bucketVideo->id], $page->bucketVideos->pluck('id')->all());
+        $this->assertNull($page->video_path);
+        $this->assertNull($page->videos);
+        $this->assertNull($page->thumbnails);
+        $this->assertNull($page->video_titles);
+        Storage::disk('public')->assertMissing([$videoPath, $thumbnailPath]);
+        Storage::disk('public')->assertExists([$bucketVideo->video_path, $bucketVideo->thumbnail_path]);
     }
 
     public function test_public_template9_page_renders_catalogue_and_payment_modal(): void
@@ -1616,8 +1593,10 @@ class PageControllerTest extends TestCase
         $response->assertSee('@keyframes pwShake', false);
     }
 
-    public function test_edit_page_shows_template9_slot_upload_fields(): void
+    public function test_bucket_gallery_page_cannot_be_saved_without_videos(): void
     {
+        Storage::fake('public');
+        [$bucketVideo] = $this->createBucketVideos(1);
         session(['admin_authenticated' => true]);
 
         $page = Page::create([
@@ -1625,30 +1604,42 @@ class PageControllerTest extends TestCase
             'slug' => 'edit-template-nine',
             'template' => 'template9',
             'price' => 1500,
-            'video_path' => 'videos/a.mp4',
-            'videos' => ['videos/a.mp4'],
-            'thumbnails' => ['thumbnails/a.png'],
             'is_active' => true,
         ]);
+        $page->bucketVideos()->attach($bucketVideo->id, ['position' => 0]);
 
-        $response = $this->get('/pages/'.$page->slug.'/edit');
+        $this->get('/pages/'.$page->slug.'/edit')
+            ->assertOk()
+            ->assertSee('Kutombana XXX')
+            ->assertSee('data-legacy="false"', false);
 
-        $response->assertOk();
-        $response->assertSee('Template with uploaded video');
-        $response->assertSee('Kutombana XXX');
-        $response->assertSee('bongoVideoCount', false);
-        $response->assertSee('bongoSlotsSection', false);
-        $response->assertSee('createBongoFilePicker', false);
-        $response->assertSee("picker.style.position = 'relative'", false);
-        $response->assertSee('submitBongoForm', false);
-        $response->assertSee('videoTitlesContainer', false);
-        $response->assertSee('Video title (optional)', false);
-        $response->assertSee('showFieldErrors', false);
-        $response->assertSee('bongoShowMissing', false);
-        $response->assertSee('count !== bongoSlots.length', false);
-        $response->assertSee('Choose video file', false);
-        $response->assertSee('Choose thumbnail image', false);
-        $response->assertSee('data-bongo-progress-bar', false);
-        $response->assertSee('xhr.upload', false);
+        $response = $this->put(route('pages.update', $page), ['title' => 'Edit Template Nine'], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
+
+        $response->assertUnprocessable();
+        $response->assertJsonValidationErrors('bucket_video_ids');
+        $this->assertSame([$bucketVideo->id], $page->fresh()->bucketVideos->pluck('id')->all());
+    }
+
+    public function test_deleting_bucket_gallery_page_keeps_shared_bucket_files(): void
+    {
+        Storage::fake('public');
+        [$bucketVideo] = $this->createBucketVideos(1);
+        session(['admin_authenticated' => true]);
+
+        $page = Page::create([
+            'title' => 'Doomed Gallery',
+            'slug' => 'doomed-gallery',
+            'template' => 'template7',
+            'price' => 1000,
+            'is_active' => true,
+        ]);
+        $page->bucketVideos()->attach($bucketVideo->id, ['position' => 0]);
+
+        $this->delete(route('pages.destroy', $page))->assertRedirect('/pages');
+
+        $this->assertModelMissing($page);
+        $this->assertDatabaseMissing('bucket_video_page', ['bucket_video_id' => $bucketVideo->id]);
+        $this->assertModelExists($bucketVideo);
+        Storage::disk('public')->assertExists([$bucketVideo->video_path, $bucketVideo->thumbnail_path]);
     }
 }
