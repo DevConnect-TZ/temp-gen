@@ -64,19 +64,37 @@ class BucketVideoController extends Controller
     }
 
     /**
-     * Upload a new video with its thumbnail and name into the bucket.
+     * Add a new video with its thumbnail and name to the bucket, from either a
+     * finished upload (video_path) or a file sent with the form (no JavaScript).
      */
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
             'name' => 'required|string|max:120',
-            'video' => 'required|file|mimes:mp4,webm,ogv|max:512000',
+            'video' => 'required_without:video_path|file|mimes:mp4,webm,ogv|max:512000',
+            'video_path' => ['nullable', 'string', function (string $attribute, mixed $value, Closure $fail): void {
+                if (! $this->isPendingVideo($value)) {
+                    $fail('The uploaded video could not be found. Please choose it again.');
+                }
+            }],
             'thumbnail' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
 
+        if ($request->hasFile('video')) {
+            $videoPath = $request->file('video')->store('bucket-videos', 'public');
+        } else {
+            $videoPath = 'bucket-videos/'.basename($validated['video_path']);
+
+            if (! Storage::disk('public')->move($validated['video_path'], $videoPath)) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['video' => 'The video could not be added to the bucket. Please try again.']);
+            }
+        }
+
         BucketVideo::create([
             'name' => $validated['name'],
-            'video_path' => $request->file('video')->store('bucket-videos', 'public'),
+            'video_path' => $videoPath,
             'thumbnail_path' => $request->file('thumbnail')->store('bucket-thumbnails', 'public'),
         ]);
 
@@ -146,6 +164,16 @@ class BucketVideoController extends Controller
         return redirect()
             ->route('video-bucket.index')
             ->with('success', 'Bucket video deleted.');
+    }
+
+    /**
+     * Whether the path is a finished upload still waiting to be added.
+     */
+    private function isPendingVideo(mixed $videoPath): bool
+    {
+        return is_string($videoPath)
+            && preg_match('/\A'.self::PENDING_DIRECTORY.'\/[a-zA-Z0-9]+\.(mp4|webm|ogv)\z/', $videoPath) === 1
+            && Storage::disk('public')->exists($videoPath);
     }
 
     /**

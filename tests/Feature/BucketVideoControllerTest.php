@@ -158,6 +158,49 @@ class BucketVideoControllerTest extends TestCase
         $this->assertSame([], Storage::disk('public')->allFiles());
     }
 
+    public function test_fully_uploaded_video_can_be_added_to_the_bucket(): void
+    {
+        session(['admin_authenticated' => true]);
+        $video = $this->fakeMp4Upload();
+
+        $pendingPath = $this->postJson(route('video-bucket.upload-video'), [
+            'video' => $video,
+            'video_size' => $video->getSize(),
+        ])->assertOk()->json('data.video_path');
+
+        $this->assertStringStartsWith('bucket-uploads/', $pendingPath);
+        Storage::disk('public')->assertExists($pendingPath);
+        $this->assertSame(0, BucketVideo::count());
+
+        $this->post(route('video-bucket.store'), [
+            'name' => 'Uploaded First',
+            'video_path' => $pendingPath,
+            'thumbnail' => $this->fakePngUpload(),
+        ])->assertRedirect(route('video-bucket.index'))->assertSessionHas('success');
+
+        $bucketVideo = BucketVideo::sole();
+        $this->assertStringStartsWith('bucket-videos/', $bucketVideo->video_path);
+        Storage::disk('public')->assertExists($bucketVideo->video_path);
+        Storage::disk('public')->assertMissing($pendingPath);
+    }
+
+    public function test_only_pending_uploads_can_be_added_by_path(): void
+    {
+        session(['admin_authenticated' => true]);
+        $existing = $this->storedBucketVideo();
+
+        foreach ([$existing->video_path, 'bucket-uploads/missing.mp4', 'bucket-uploads/../'.$existing->video_path] as $videoPath) {
+            $this->post(route('video-bucket.store'), [
+                'name' => 'Borrowed',
+                'video_path' => $videoPath,
+                'thumbnail' => $this->fakePngUpload(),
+            ])->assertSessionHasErrors('video_path');
+        }
+
+        $this->assertSame(1, BucketVideo::count());
+        Storage::disk('public')->assertExists($existing->video_path);
+    }
+
     public function test_upload_requires_name_video_and_thumbnail(): void
     {
         session(['admin_authenticated' => true]);
