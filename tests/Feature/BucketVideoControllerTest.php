@@ -201,6 +201,20 @@ class BucketVideoControllerTest extends TestCase
         Storage::disk('public')->assertExists($existing->video_path);
     }
 
+    public function test_uploaded_video_is_kept_when_other_fields_are_invalid(): void
+    {
+        session(['admin_authenticated' => true]);
+        $pendingPath = Storage::disk('public')->putFile('bucket-uploads', $this->fakeMp4Upload());
+
+        $this->followingRedirects()
+            ->from(route('video-bucket.index'))
+            ->post(route('video-bucket.store'), ['name' => 'No Thumbnail', 'video_path' => $pendingPath])
+            ->assertOk()
+            ->assertSee('value="'.$pendingPath.'"', false);
+
+        Storage::disk('public')->assertExists($pendingPath);
+    }
+
     public function test_upload_requires_name_video_and_thumbnail(): void
     {
         session(['admin_authenticated' => true]);

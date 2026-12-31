@@ -26,12 +26,12 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('video-bucket.store') }}" enctype="multipart/form-data" class="js-upload-progress-form bg-white rounded-xl shadow-sm p-6 border border-gray-200 space-y-6">
+    <form method="POST" action="{{ route('video-bucket.store') }}" enctype="multipart/form-data" id="addBucketVideoForm" class="bg-white rounded-xl shadow-sm p-6 border border-gray-200 space-y-6">
         @csrf
 
         <div>
             <h2 class="text-lg font-bold text-gray-900">Add Video</h2>
-            <p class="text-sm text-gray-600 mt-1">A name, a video (MP4, WebM or OGV up to 500MB) and a thumbnail (JPG, PNG or WebP up to 5MB) are all required.</p>
+            <p class="text-sm text-gray-600 mt-1">A name, a video (MP4, WebM or OGV up to 500MB) and a thumbnail (JPG, PNG or WebP up to 5MB) are all required. The video starts uploading as soon as you choose it, and can be added once it is fully uploaded.</p>
         </div>
 
         <div>
@@ -74,10 +74,12 @@
             </div>
         </div>
 
+        <input type="hidden" id="uploadedVideoPath" name="video_path" value="{{ $errors->hasAny(['video', 'video_path']) ? '' : old('video_path') }}" autocomplete="off">
+
         @include('dashboard.video-bucket.partials.upload-progress')
 
         <div class="flex justify-end">
-            <button type="submit" class="px-5 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition">
+            <button type="submit" class="disabled:opacity-40 disabled:cursor-not-allowed px-5 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition">
                 Add to Bucket
             </button>
         </div>
@@ -123,5 +125,5 @@
     </div>
 </div>
 
-@include('dashboard.video-bucket.partials.upload-progress-script')
+@include('dashboard.video-bucket.partials.add-video-script')
 @endsection
