@@ -7,6 +7,7 @@ use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
@@ -146,24 +147,26 @@ class BucketVideoController extends Controller
     }
 
     /**
-     * Delete a bucket video and its files, unless a page still uses it.
+     * Delete a bucket video and its files, removing it from every page that uses it.
      */
     public function destroy(BucketVideo $bucketVideo): RedirectResponse
     {
-        $pageTitles = $bucketVideo->pages()->pluck('title');
+        $removedFromPages = DB::transaction(function () use ($bucketVideo): int {
+            $detachedCount = $bucketVideo->pages()->detach();
+            $bucketVideo->delete();
 
-        if ($pageTitles->isNotEmpty()) {
-            return redirect()
-                ->route('video-bucket.index')
-                ->withErrors(['bucket_video' => 'This video is still used by: '.$pageTitles->implode(', ').'. Remove it from those pages first.']);
-        }
+            return $detachedCount;
+        });
 
         Storage::disk('public')->delete([$bucketVideo->video_path, $bucketVideo->thumbnail_path]);
-        $bucketVideo->delete();
+
+        $message = $removedFromPages > 0
+            ? 'Bucket video deleted and removed from '.trans_choice(':count page|:count pages', $removedFromPages).'.'
+            : 'Bucket video deleted.';
 
         return redirect()
             ->route('video-bucket.index')
-            ->with('success', 'Bucket video deleted.');
+            ->with('success', $message);
     }
 
     /**

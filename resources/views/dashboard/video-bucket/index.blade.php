@@ -111,10 +111,10 @@
                             <div class="mt-auto flex items-center gap-4 text-sm">
                                 <a href="{{ route('video-bucket.edit', $video) }}" class="text-indigo-600 hover:text-indigo-900 font-medium hover:underline">Edit</a>
                                 <a href="{{ $video->video_url }}" target="_blank" class="text-gray-600 hover:text-gray-900 font-medium hover:underline">Play</a>
-                                <form action="{{ route('video-bucket.destroy', $video) }}" method="POST" class="ml-auto" onsubmit="return confirm('Delete this video from the bucket? This cannot be undone.');">
+                                <form action="{{ route('video-bucket.destroy', $video) }}" method="POST" class="ml-auto" onsubmit="return confirm('{{ $video->pages_count > 0 ? 'This video is used by '.$video->pages_count.' '.Str::plural('page', $video->pages_count).' and will be removed from there too. ' : '' }}Delete this video from the bucket? This cannot be undone.');">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="submit" class="text-red-600 hover:text-red-900 font-medium hover:underline disabled:text-gray-400 disabled:no-underline" @disabled($video->pages_count > 0) title="{{ $video->pages_count > 0 ? 'Remove it from every page before deleting' : '' }}">Delete</button>
+                                    <button type="submit" class="text-red-600 hover:text-red-900 font-medium hover:underline">Delete</button>
                                 </form>
                             </div>
                         </div>

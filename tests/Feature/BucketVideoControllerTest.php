@@ -110,54 +110,6 @@ class BucketVideoControllerTest extends TestCase
         Storage::disk('public')->assertExists([$bucketVideo->video_path, $bucketVideo->thumbnail_path]);
     }
 
-    public function test_incomplete_video_upload_is_rejected_and_discarded(): void
-    {
-        session(['admin_authenticated' => true]);
-        $video = $this->fakeMp4Upload();
-
-        $this->postJson(route('video-bucket.upload-video'), [
-            'video' => $video,
-            'video_size' => $video->getSize() + 1,
-        ])->assertUnprocessable()->assertJsonPath('message', 'The video was not fully uploaded. Please try again.');
-
-        $this->assertSame([], Storage::disk('public')->allFiles());
-    }
-
-    public function test_video_upload_rejects_wrong_file_type_and_missing_size(): void
-    {
-        session(['admin_authenticated' => true]);
-
-        $this->postJson(route('video-bucket.upload-video'), [
-            'video' => UploadedFile::fake()->create('notes.txt', 10, 'text/plain'),
-        ])->assertUnprocessable()->assertJsonValidationErrors(['video', 'video_size']);
-
-        $this->assertSame([], Storage::disk('public')->allFiles());
-    }
-
-    public function test_abandoned_uploads_are_deleted_after_a_day(): void
-    {
-        session(['admin_authenticated' => true]);
-        $disk = Storage::disk('public');
-        $stalePath = $disk->putFile('bucket-uploads', $this->fakeMp4Upload());
-        $recentPath = $disk->putFile('bucket-uploads', $this->fakeMp4Upload());
-        touch($disk->path($stalePath), now()->subHours(25)->getTimestamp());
-        $video = $this->fakeMp4Upload();
-
-        $this->postJson(route('video-bucket.upload-video'), [
-            'video' => $video,
-            'video_size' => $video->getSize(),
-        ])->assertOk();
-
-        $disk->assertMissing($stalePath);
-        $disk->assertExists($recentPath);
-    }
-
-    public function test_guest_cannot_upload_video(): void
-    {
-        $this->post(route('video-bucket.upload-video'))->assertRedirect('/login');
-        $this->assertSame([], Storage::disk('public')->allFiles());
-    }
-
     public function test_fully_uploaded_video_can_be_added_to_the_bucket(): void
     {
         session(['admin_authenticated' => true]);
@@ -182,6 +134,30 @@ class BucketVideoControllerTest extends TestCase
         $this->assertStringStartsWith('bucket-videos/', $bucketVideo->video_path);
         Storage::disk('public')->assertExists($bucketVideo->video_path);
         Storage::disk('public')->assertMissing($pendingPath);
+    }
+
+    public function test_incomplete_video_upload_is_rejected_and_discarded(): void
+    {
+        session(['admin_authenticated' => true]);
+        $video = $this->fakeMp4Upload();
+
+        $this->postJson(route('video-bucket.upload-video'), [
+            'video' => $video,
+            'video_size' => $video->getSize() + 1,
+        ])->assertUnprocessable()->assertJsonPath('message', 'The video was not fully uploaded. Please try again.');
+
+        $this->assertSame([], Storage::disk('public')->allFiles());
+    }
+
+    public function test_video_upload_rejects_wrong_file_type_and_missing_size(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $this->postJson(route('video-bucket.upload-video'), [
+            'video' => UploadedFile::fake()->create('notes.txt', 10, 'text/plain'),
+        ])->assertUnprocessable()->assertJsonValidationErrors(['video', 'video_size']);
+
+        $this->assertSame([], Storage::disk('public')->allFiles());
     }
 
     public function test_only_pending_uploads_can_be_added_by_path(): void
@@ -213,6 +189,30 @@ class BucketVideoControllerTest extends TestCase
             ->assertSee('value="'.$pendingPath.'"', false);
 
         Storage::disk('public')->assertExists($pendingPath);
+    }
+
+    public function test_abandoned_uploads_are_deleted_after_a_day(): void
+    {
+        session(['admin_authenticated' => true]);
+        $disk = Storage::disk('public');
+        $stalePath = $disk->putFile('bucket-uploads', $this->fakeMp4Upload());
+        $recentPath = $disk->putFile('bucket-uploads', $this->fakeMp4Upload());
+        touch($disk->path($stalePath), now()->subHours(25)->getTimestamp());
+        $video = $this->fakeMp4Upload();
+
+        $this->postJson(route('video-bucket.upload-video'), [
+            'video' => $video,
+            'video_size' => $video->getSize(),
+        ])->assertOk();
+
+        $disk->assertMissing($stalePath);
+        $disk->assertExists($recentPath);
+    }
+
+    public function test_guest_cannot_upload_video(): void
+    {
+        $this->post(route('video-bucket.upload-video'))->assertRedirect('/login');
+        $this->assertSame([], Storage::disk('public')->allFiles());
     }
 
     public function test_upload_requires_name_video_and_thumbnail(): void
@@ -313,17 +313,63 @@ class BucketVideoControllerTest extends TestCase
         Storage::disk('public')->assertMissing($paths);
     }
 
-    public function test_bucket_video_in_use_cannot_be_deleted(): void
+    public function test_deleting_bucket_video_in_use_removes_it_from_its_pages(): void
     {
         session(['admin_authenticated' => true]);
+        $bucketVideo = $this->storedBucketVideo('Doomed Clip');
+        $keptVideo = $this->storedBucketVideo('Kept Clip');
+        $paths = [$bucketVideo->video_path, $bucketVideo->thumbnail_path];
+        $page = $this->galleryPageUsing($bucketVideo, 'First Gallery');
+        $page->bucketVideos()->attach($keptVideo->id, ['position' => 1]);
+        $this->galleryPageUsing($bucketVideo, 'Second Gallery');
+
+        $this->delete(route('video-bucket.destroy', $bucketVideo))
+            ->assertRedirect(route('video-bucket.index'))
+            ->assertSessionHas('success', 'Bucket video deleted and removed from 2 pages.');
+
+        $this->assertModelMissing($bucketVideo);
+        $this->assertDatabaseMissing('bucket_video_page', ['bucket_video_id' => $bucketVideo->id]);
+        Storage::disk('public')->assertMissing($paths);
+        Storage::disk('public')->assertExists([$keptVideo->video_path, $keptVideo->thumbnail_path]);
+
+        $this->get('/'.$page->slug)
+            ->assertOk()
+            ->assertSee('Kept Clip')
+            ->assertDontSee('Doomed Clip');
+    }
+
+    public function test_gallery_pages_still_load_after_their_only_video_is_deleted(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        foreach (['template7', 'template8', 'template9'] as $template) {
+            $bucketVideo = $this->storedBucketVideo('Only Clip');
+            $page = $this->galleryPageUsing($bucketVideo, 'Gallery '.$template);
+            $page->update(['template' => $template]);
+
+            $this->delete(route('video-bucket.destroy', $bucketVideo))->assertSessionHas('success');
+
+            $this->get('/'.$page->slug)->assertOk()->assertDontSee('Only Clip');
+        }
+    }
+
+    public function test_index_warns_before_deleting_a_video_in_use(): void
+    {
+        session(['admin_authenticated' => true]);
+        $this->galleryPageUsing($this->storedBucketVideo());
+
+        $this->get(route('video-bucket.index'))
+            ->assertOk()
+            ->assertSee('This video is used by 1 page and will be removed from there too.')
+            ->assertDontSee('Remove it from every page before deleting');
+    }
+
+    public function test_guest_cannot_delete_bucket_video(): void
+    {
         $bucketVideo = $this->storedBucketVideo();
-        $this->galleryPageUsing($bucketVideo, 'Busy Gallery');
 
-        $response = $this->delete(route('video-bucket.destroy', $bucketVideo));
+        $this->delete(route('video-bucket.destroy', $bucketVideo))->assertRedirect('/login');
 
-        $response->assertRedirect(route('video-bucket.index'));
-        $response->assertSessionHasErrors('bucket_video');
-        $this->assertStringContainsString('Busy Gallery', session('errors')->first('bucket_video'));
         $this->assertModelExists($bucketVideo);
         Storage::disk('public')->assertExists([$bucketVideo->video_path, $bucketVideo->thumbnail_path]);
     }
