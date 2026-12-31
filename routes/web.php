@@ -176,6 +176,7 @@ Route::middleware(['auth.custom'])->group(function () {
     Route::controller(BucketVideoController::class)->prefix('video-bucket')->group(function () {
         Route::get('/', 'index')->name('video-bucket.index');
         Route::post('/', 'store')->name('video-bucket.store');
+        Route::post('/upload-video', 'uploadVideo')->name('video-bucket.upload-video');
         Route::get('/{bucketVideo}/edit', 'edit')->name('video-bucket.edit');
         Route::put('/{bucketVideo}', 'update')->name('video-bucket.update');
         Route::delete('/{bucketVideo}', 'destroy')->name('video-bucket.destroy');

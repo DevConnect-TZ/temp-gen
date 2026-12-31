@@ -110,6 +110,54 @@ class BucketVideoControllerTest extends TestCase
         Storage::disk('public')->assertExists([$bucketVideo->video_path, $bucketVideo->thumbnail_path]);
     }
 
+    public function test_incomplete_video_upload_is_rejected_and_discarded(): void
+    {
+        session(['admin_authenticated' => true]);
+        $video = $this->fakeMp4Upload();
+
+        $this->postJson(route('video-bucket.upload-video'), [
+            'video' => $video,
+            'video_size' => $video->getSize() + 1,
+        ])->assertUnprocessable()->assertJsonPath('message', 'The video was not fully uploaded. Please try again.');
+
+        $this->assertSame([], Storage::disk('public')->allFiles());
+    }
+
+    public function test_video_upload_rejects_wrong_file_type_and_missing_size(): void
+    {
+        session(['admin_authenticated' => true]);
+
+        $this->postJson(route('video-bucket.upload-video'), [
+            'video' => UploadedFile::fake()->create('notes.txt', 10, 'text/plain'),
+        ])->assertUnprocessable()->assertJsonValidationErrors(['video', 'video_size']);
+
+        $this->assertSame([], Storage::disk('public')->allFiles());
+    }
+
+    public function test_abandoned_uploads_are_deleted_after_a_day(): void
+    {
+        session(['admin_authenticated' => true]);
+        $disk = Storage::disk('public');
+        $stalePath = $disk->putFile('bucket-uploads', $this->fakeMp4Upload());
+        $recentPath = $disk->putFile('bucket-uploads', $this->fakeMp4Upload());
+        touch($disk->path($stalePath), now()->subHours(25)->getTimestamp());
+        $video = $this->fakeMp4Upload();
+
+        $this->postJson(route('video-bucket.upload-video'), [
+            'video' => $video,
+            'video_size' => $video->getSize(),
+        ])->assertOk();
+
+        $disk->assertMissing($stalePath);
+        $disk->assertExists($recentPath);
+    }
+
+    public function test_guest_cannot_upload_video(): void
+    {
+        $this->post(route('video-bucket.upload-video'))->assertRedirect('/login');
+        $this->assertSame([], Storage::disk('public')->allFiles());
+    }
+
     public function test_upload_requires_name_video_and_thumbnail(): void
     {
         session(['admin_authenticated' => true]);

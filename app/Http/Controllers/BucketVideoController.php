@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\BucketVideo;
+use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -10,6 +12,11 @@ use Illuminate\View\View;
 
 class BucketVideoController extends Controller
 {
+    /** Holds fully uploaded videos until they are added to the bucket. */
+    private const PENDING_DIRECTORY = 'bucket-uploads';
+
+    private const PENDING_LIFETIME_HOURS = 24;
+
     /**
      * List bucket videos alongside the upload form.
      */
@@ -21,6 +28,39 @@ class BucketVideoController extends Controller
             ->get();
 
         return view('dashboard.video-bucket.index', ['videos' => $videos]);
+    }
+
+    /**
+     * Receive a video ahead of the form and confirm every byte arrived,
+     * returning the pending path the form submits to add it to the bucket.
+     */
+    public function uploadVideo(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'video' => 'required|file|mimes:mp4,webm,ogv|max:512000',
+            'video_size' => 'required|integer|min:1',
+        ]);
+
+        $this->deleteStalePendingVideos();
+
+        $disk = Storage::disk('public');
+        $videoPath = $request->file('video')->store(self::PENDING_DIRECTORY, 'public');
+
+        if ($videoPath === false || $disk->size($videoPath) !== (int) $validated['video_size']) {
+            if ($videoPath !== false) {
+                $disk->delete($videoPath);
+            }
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'The video was not fully uploaded. Please try again.',
+            ], 422);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => ['video_path' => $videoPath],
+        ]);
     }
 
     /**
@@ -106,5 +146,20 @@ class BucketVideoController extends Controller
         return redirect()
             ->route('video-bucket.index')
             ->with('success', 'Bucket video deleted.');
+    }
+
+    /**
+     * Delete uploads that were never added to the bucket.
+     */
+    private function deleteStalePendingVideos(): void
+    {
+        $disk = Storage::disk('public');
+        $expiresBefore = now()->subHours(self::PENDING_LIFETIME_HOURS)->getTimestamp();
+
+        foreach ($disk->files(self::PENDING_DIRECTORY) as $pendingPath) {
+            if ($disk->lastModified($pendingPath) < $expiresBefore) {
+                $disk->delete($pendingPath);
+            }
+        }
     }
 }
